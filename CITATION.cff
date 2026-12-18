@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite the manuscript using the preferred citation below."
+title: "Making Compute Liquid: Cheapest-to-Deliver GPU Futures, Non-Storable Pricing Corridors, and Run-Proof Clearing (Lean 4 formalization and exact-rational test suite)"
+type: software
+authors:
+  - family-names: Patel
+    given-names: Ronak
+    affiliation: Avon Labs
+version: "1.0.0"
+date-released: "2026-12-17"
+license: MIT
+abstract: >-
+  Lean 4 formalization (71 theorems over Mathlib) and a companion seeded exact-rational test
+  suite (29,176 checks) for a market-design analysis of standardized GPU compute futures:
+  cheapest-to-deliver conversion baskets, arbitrage-free pricing corridors for non-storable
+  compute derivatives, clearinghouse default-waterfall and run-proof margin thresholds,
+  adverse-selection liquidity thresholds and exact standardization pooling theorems, and a
+  conditional compute-liquidity feasibility frontier with a unified two-grade, four-state
+  witness satisfying all four blocks from the same modeled costs.
+keywords:
+  - compute futures
+  - cheapest-to-deliver
+  - non-storable commodities
+  - central clearing
+  - default waterfall
+  - market microstructure
+  - adverse selection
+  - Lean 4
+  - formal verification
+preferred-citation:
+  type: report
+  title: "Making Compute Liquid: Cheapest-to-Deliver GPU Futures, Non-Storable Pricing Corridors, and Run-Proof Clearing"
+  authors:
+    - family-names: Patel
+      given-names: Ronak
+      affiliation: Avon Labs
+  institution:
+    name: Avon Labs
+  year: 2026
+  month: 12
+  date-released: "2026-12-17"
+  license: CC-BY-4.0

@@ -1,0 +1,1736 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\emergencystretch=3em
+\tolerance=2000
+\hbadness=2000
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\vlo}{\underline{v}}
+\newcommand{\vhi}{\bar{v}}
+\newcommand{\bfl}{\underline{b}}
+\newcommand{\lean}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\pos}[1]{\left(#1\right)^{+}}
+
+\title{\textbf{Making Compute Liquid:\\[2pt] Cheapest-to-Deliver GPU Futures,\\ Non-Storable Pricing Corridors,\\ and Run-Proof Clearing}}
+\author{Ronak Patel\\ \small Avon Labs}
+\date{December 17, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent GPU compute is a capital-intensive, non-storable input to artificial-intelligence
+workloads, yet capacity is still procured predominantly through bespoke bilateral
+reservations, and early exchange-listed contracts settle in cash against rental-rate
+benchmarks rather than delivering physical compute across heterogeneous hardware. We ask what
+it would take to support physical deliverability, default-proof clearing and two-sided
+secondary resale in a standardized GPU-hour futures contract, and we answer with exact
+theorems on four structural obstacles: hardware heterogeneity, instantaneous perishability,
+delivery default, and adverse selection. (i)~Heterogeneous GPU grades are mapped into a
+Compute Index Unit through conversion factors; we prove the cheapest-to-deliver selection
+rule, the expiry no-arbitrage price, sharp basis bounds, and that the delivery option is
+worthless at every price level if and only if conversion factors are proportional to
+throughput and substitution frictions are uniform. (ii)~Because an idle GPU-hour cannot be
+carried, the cash-and-carry upper bound is vacuous; what survives is a corridor between
+marginal cost and the capacity-induced price cap, with sharp chord bounds for capped calls
+and puts and a representation of the forward scarcity premium as a call on demand struck at
+cluster capacity. (iii)~For a clearinghouse we derive exact zero-contagion and Cover-$d$
+guaranty-fund thresholds, wrong-way amplification $1/(1-w\beta)$ and a capped-loss margin
+spiral for compute-correlated collateral, and the run-proof margin of a supplier delivery
+game in which individually incentive-compatible margins still admit self-fulfilling delivery
+runs. (iv)~Settling a pooled contract on the cheapest of $n$ independent fair binary grades
+shrinks an insider's edge to $2\delta/2^{n}$ while creating expected basis
+$\delta(1-2/2^{n})$, with the one-for-one conversion of lost edge into basis holding under
+arbitrary dependence; a range of hedging benefits on which pooling moves a frozen fragmented
+market to a liquid pooled one exists if and only if the exact pooled threshold lies strictly
+below the fragmented exact threshold, reducing to $(\rho-\alpha)\delta(1-2/2^{n})<\kappa_f-\kappa_p$
+under the sufficient threshold-equality bounds $\kappa_p\le(1-\alpha)\cdot 2\delta/2^{n}$ and
+$\kappa_f\le(1-\alpha)\delta$. (v)~At a supplied contract price, a master theorem combines
+Cover-$d$ survivor protection, run-proof delivery dominance and pooled secondary-market
+liquidity into a conditional feasibility frontier in the per-contract margin, accompanied by
+a tight rational witness and a unified two-grade, four-state witness in which calibrated spot
+prices, CTD settlement, forward no-arbitrage, stress coverage, diluted insider edge and
+expected basis are all derived from the same modeled costs. All 71 formal statements are
+machine-checked in Lean~4 with Mathlib, and a seeded exact-rational test suite evaluates
+29{,}176 instance and regression assertions across all 71 declarations.
+\end{abstract}
+
+\section{Introduction}
+
+A megawatt-hour of electricity, a barrel of crude oil and a ten-year Treasury note can each
+be bought forward, physically delivered or settled against a deep benchmark, margined at a
+clearinghouse and resold rapidly in a two-sided market. GPU compute has not yet achieved
+comparable market infrastructure. Capacity is still procured largely through negotiated
+bilateral reservations whose terms---hardware generation, interconnect, region, preemption
+rights, term---differ from contract to contract. Although cash-settled futures on GPU rental
+rate indices have begun to list on regulated trading venues, cash settlement against a
+reported benchmark does not by itself establish physical deliverability across heterogeneous
+accelerator grades, performance guarantees against supplier preemption when spot rates spike,
+or market depth for rapid secondary resale. Those three properties motivate this paper: we
+study the market-design requirements for a standardized, physically deliverable compute
+futures contract, a multi-grade conversion basket, a central clearinghouse and a secondary
+market that together support solvent two-sided trading.
+
+Four structural obstacles stand in the way, and each maps to a classical problem whose
+classical solution fails in a specific manner for compute.
+
+\paragraph{Heterogeneity.} GPU grades differ in throughput, memory and interconnect. Treasury
+futures solve an analogous problem with conversion factors and a deliverable basket, at the
+price of a delivery (quality) option held by the short \cite{gay1984,kane1986,garbade1983}.
+We formalize a Compute Index Unit (CIU) and characterize exactly when conversion factors can
+remove the delivery option and what basis risk remains when they cannot.
+
+\paragraph{Perishability.} An idle GPU-hour is gone the instant it passes. The theory of
+storage \cite{kaldor1939,working1949} links forward and spot prices from above by
+cash-and-carry arbitrage; with zero storability that upper link disappears, as it does for
+electricity \cite{bessembinder2002}. We show what replaces it: a corridor pinned by marginal
+cost and by the price ceiling reached when cluster capacity binds, inside which option prices
+obey sharp static bounds in the spirit of \cite{merton1973}.
+
+\paragraph{Default.} A supplier who has sold capacity forward can \emph{preempt} the buyer and
+resell the same racks at a spot price that has spiked. Central clearing
+\cite{pirrong2011,duffie2011,biais2016,cont2015} mutualizes the resulting loss through a
+default waterfall. We size the waterfall exactly, quantify wrong-way risk when suppliers post
+compute-correlated collateral, and show that deterring strategic default is a coordination
+problem with run-like multiplicity \cite{diamond1983}.
+
+\paragraph{Adverse selection.} Traders who know about an imminent hardware release or a large
+private demand shock pick off market makers, who protect themselves with a spread
+\cite{glosten1985,kyle1985} or price informed flow out; if no quote can break even within
+what hedgers will pay, the market freezes \cite{akerlof1970,glosten1989}. Pooling
+heterogeneous claims into one basket dilutes private information
+\cite{subrahmanyam1991,gorton1993} but imposes basis risk on hedgers whose exposure is to one
+grade. We compute both effects in closed form for cheapest-to-deliver settlement and obtain
+exact pooling thresholds under both joint participation and informed-trader exclusion.
+
+\subsection*{Contributions}
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Fungibility (Section~\ref{sec:fung}).} The exact cheapest-to-deliver (CTD)
+selection rule for arbitrary delivery mixes (Theorem~\ref{thm:ctd}); the unique expiry
+no-arbitrage price (Theorem~\ref{thm:expiry}); monotonicity of the futures price in the
+deliverable basket (Proposition~\ref{prop:basket}); a necessary-and-sufficient calibration
+theorem (Theorem~\ref{thm:calib}); a Gresham's law, an exact hedge ratio and sharp basis
+bounds $[0,2\bar\varepsilon]$ (Propositions~\ref{prop:gresham}--\ref{prop:switch},
+Theorem~\ref{thm:basis}, Proposition~\ref{prop:decomp}).
+\item \textbf{Non-storable pricing (Section~\ref{sec:nonstor}).} The cash-and-carry upper
+bound is vacuous if and only if the good is fully perishable (Proposition~\ref{prop:carry});
+when $\vlo<\vhi$ and both corridor endpoints are attainable at delivery, the forward is
+arbitrage-free if and only if it lies strictly inside $(\vlo,\vhi)$
+(Theorem~\ref{thm:forward}); sharp capped-call and capped-put corridors
+(Theorem~\ref{thm:call}, Corollary~\ref{cor:put}); the scarcity premium as a capacity call
+and a two-sided bound on the marginal value of capacity (Theorem~\ref{thm:capcall}); sharp
+forward-to-spot ratio bounds, a physical-versus-cash parity corridor and calendar-spread
+decoupling (Propositions~\ref{prop:back}--\ref{prop:calendar}).
+\item \textbf{Clearing (Section~\ref{sec:ccp}).} Waterfall conservation and seniority
+(Proposition~\ref{prop:waterfall}); exact zero-contagion and Cover-$d$ thresholds
+(Theorems~\ref{thm:zero} and~\ref{thm:coverd}); wrong-way amplification and a capped-loss
+margin spiral that becomes uncoverable only under full compute collateralization
+(Theorem~\ref{thm:wrongway}); a limited-liability theorem that contractual penalties cannot
+substitute for posted margin (Theorem~\ref{thm:ic}); and the pure-strategy equilibrium
+structure of the supplier delivery game for $N\ge 1$ suppliers, including the run-proof
+margin (Theorems~\ref{thm:game} and~\ref{thm:runproof}).
+\item \textbf{Market making and pooling (Section~\ref{sec:mm}).} The joint-participation
+spread floor and the exact liquidity-breakdown threshold allowing informed exclusion
+(Theorems~\ref{thm:floor} and~\ref{thm:liquid}); an exact pre-expiry liquidity window for
+perishable inventory (Proposition~\ref{prop:window}); geometric information dilution under
+independent fair binary grade labels and a distribution-free one-for-one edge--basis identity
+under dependent labels (Theorem~\ref{thm:dilution},
+Propositions~\ref{prop:ebasis}--\ref{prop:dependent}); and exact standardization pooling
+thresholds together with cost-bound monotonicity, zero-inventory exactness and positive-cost
+exclusion-tail reversals (Proposition~\ref{prop:poolliq},
+Theorems~\ref{thm:pooling}--\ref{thm:poolmono}, Proposition~\ref{prop:tail}).
+\item \textbf{Synthesis (Section~\ref{sec:synth}).} At a supplied contract price, a
+conditional feasibility frontier and trilemma in the per-contract margin uniting Cover-$d$
+clearinghouse protection, run-proof delivery and pooled secondary-market liquidity
+(Theorems~\ref{thm:interval} and~\ref{thm:frontier}), a tight rational witness
+(Proposition~\ref{prop:witness}), margin-preserving basket expansion under threshold equality
+(Proposition~\ref{prop:expand}), calibrated-corridor consistency
+(Proposition~\ref{prop:synth}), and a unified two-grade, four-state economy satisfying all
+four blocks from the same modeled delivery costs (Proposition~\ref{prop:joint}).
+\item \textbf{Verification (Section~\ref{sec:formal}).} Universal proof of all 71 formal
+results is machine-checked in Lean~4 \cite{moura2021} over Mathlib \cite{mathlib2020} across
+five modules, with zero unproved steps, zero compiler warnings and no axioms beyond the three
+standard ones. A companion Python suite runs 29{,}176 seeded exact-rational instance and
+regression checks across all 71 declarations. Section~\ref{sec:formal} gives a complete
+symbol-for-symbol traceability table.
+\end{enumerate}
+
+\subsection*{Scope}
+
+The analysis concerns the \emph{contract and market-infrastructure layer}: what is delivered,
+how it is priced, how performance is guaranteed and when a secondary market clears. We take
+as given the physical capacity of suppliers and the allocation of jobs inside a cluster, and
+we do not study capacity investment, bilateral procurement bargaining or scheduling
+mechanisms; those questions are complementary to the ones addressed here. Standardization as
+a source of liquidity is an old theme \cite{telser1977}; our contribution is to make the
+trade-offs exact for a perishable, heterogeneous, default-prone commodity.
+
+\section{Notation and primitives}\label{sec:model}
+
+Table~\ref{tab:notation} collects the notation. Continuous quantities (prices, throughput,
+weights, margins, masses and probabilities) are real numbers, whereas discrete counts---the
+number of pooled grades $n\in\N$, the number of suppliers or clearing members $N\in\N$ (with
+$N\ge 1$ whenever a non-empty member or supplier set is indexed), the cover number $d\in\N$,
+and the number of whole periods to expiry $\tau\in\N$---are natural numbers. Stress radii
+satisfy $\sigma\ge 0$ where stated. Expectations are taken over finite state spaces under a
+pricing measure $\pi$ (non-negative weights summing to one, with zero weights permitted unless
+full support is stated explicitly). We write $\pos{x}=\max\{x,0\}$. Interest is normalized to
+zero except in Proposition~\ref{prop:carry}, where a gross rate $R$ appears explicitly.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lp{0.70\textwidth}@{}}
+\toprule
+Symbol & Meaning \\
+\midrule
+$p_i,\ \theta_i,\ c_i,\ f_i$ & spot price, true throughput, conversion factor, substitution friction of grade $i$ \\
+$d_i=p_i/c_i+f_i$ & cost of delivering one CIU through grade $i$ \\
+$r_i=\theta_i/c_i$ & calibration ratio of grade $i$ \\
+$y=(y_i)$ & delivery mix (non-negative shares summing to one) \\
+$\vlo,\ \vhi$ & marginal running cost and base-spot price cap (the corridor) \\
+$F,\ C,\ P,\ X$ & forward/futures price, call premium, put premium, strike \\
+$A,\ B,\ K$ & demand intercept, demand slope, cluster capacity \\
+$e,\ m,\ g,\ k,\ G$ & close-out exposure, initial margin, guaranty-fund contribution, CCP capital, survivors' fund \\
+$w,\ \beta,\ \gamma,\ \xi$ & compute-collateral share, its loss rate, loss sensitivity, haircut \\
+$S_0,\ \eta,\ \Pi,\ V$ & base spot, replacement price impact per other default, default penalty, franchise value \\
+$\lambda,\ \nu,\ \alpha$ & hedger mass, informed mass, informed share $\alpha=\nu/(\nu+\lambda)$ \\
+$\delta,\ \kappa,\ b,\ \rho$ & informed edge, inventory cost, hedging benefit, basis aversion \\
+$\bfl(\alpha,\delta,\kappa),\ T_n(\kappa),\ L_n(\kappa)$ & single-market exact floor, pooled cost bound, pooled exact threshold \\
+$M,\ \varphi,\ \sigma$ & per-contract margin, margin funding cost, stress shock ($\sigma\ge 0$) \\
+$n,\ N,\ d,\ \tau$ & integer counts: pooled grades, suppliers/members, cover number, periods to expiry \\
+\bottomrule
+\end{tabular}
+\caption{Notation.}\label{tab:notation}
+\end{table}
+
+\section{Fungibility baskets and cheapest-to-deliver equivalence}\label{sec:fung}
+
+\subsection{The Compute Index Unit}
+
+Let $I$ be a finite, non-empty set of GPU grades. A futures contract calls for delivery of
+one \emph{Compute Index Unit} (CIU). The exchange credits $c_i>0$ CIU per delivered GPU-hour
+of grade $i$, so delivering one CIU through grade $i$ requires $1/c_i$ GPU-hours at the spot
+rental price $p_i$ and imposes a substitution friction $f_i\ge 0$ on the receiving side
+(porting, interconnect penalty) that the contract charges to the short. The unit delivery
+cost is
+\[
+d_i \;=\; \frac{p_i}{c_i}+f_i .
+\]
+Grade $k$ is \emph{cheapest to deliver} (CTD) if $d_k\le d_j$ for all $j\in I$. The short may
+deliver any mix $y$ at cost $\sum_i y_i d_i$.
+
+\begin{lemma}[Existence of a CTD grade]\label{lem:exists}
+Every finite non-empty basket has a CTD grade.
+\end{lemma}
+
+\begin{theorem}[CTD selection rule]\label{thm:ctd}
+Let $k$ be CTD and let $y$ be a delivery mix. Then $\sum_i y_i d_i\ge d_k$, with equality if
+and only if every grade used by the mix is CTD: $y_i>0\Rightarrow i$ is CTD.
+\end{theorem}
+
+\begin{proof}
+$\sum_i y_i d_i-d_k=\sum_i y_i(d_i-d_k)$ is a sum of non-negative terms; it vanishes exactly
+when each term does, that is, when $d_i=d_k$ for every $i$ with $y_i>0$.
+\end{proof}
+
+\begin{theorem}[Expiry no-arbitrage price]\label{thm:expiry}
+Let $k$ be CTD. A final futures price $F$ gives neither the short a sure profit from selling
+the future and delivering some grade ($F\le d_i$ for all $i$), nor the long a sure profit
+whichever grade the short delivers ($d_i\le F$ for some $i$), if and only if $F=d_k$.
+\end{theorem}
+
+\begin{proof}
+If $F=d_k$ both conditions hold. Conversely the first condition gives $F\le d_k$ and the
+second gives $F\ge d_i\ge d_k$ for some $i$.
+\end{proof}
+
+Under common valuation of a delivered CIU, the short therefore owns a delivery option whose
+value relative to any reference grade $j$ is $d_j-d_k$.
+
+\begin{proposition}[Basket widening and the delivery option]\label{prop:basket}
+For non-empty baskets $S\subseteq T$, $\min_{i\in T}d_i\le\min_{i\in S}d_i$. Admitting a grade
+$a$ strictly lowers the futures price if and only if $d_a<\min_{i\in S}d_i$. For every grade
+$j$, $d_j-d_k\ge 0$, with equality if and only if $j$ is CTD.
+\end{proposition}
+
+\begin{proof}
+A minimum over a larger set is smaller, and
+$\min_{i\in S\cup\{a\}}d_i=\min\{d_a,\min_{i\in S}d_i\}$. The last claim restates the
+definition of CTD.
+\end{proof}
+
+\subsection{Calibration}
+
+Suppose spot prices are quality-proportional: $p_i=\theta_i s$, where $\theta_i>0$ is the true
+throughput of grade $i$ in CIU per GPU-hour and $s>0$ is the common CIU price. Then
+$d_i(s)=r_i s+f_i$ with calibration ratio $r_i=\theta_i/c_i$.
+
+\begin{theorem}[Necessary and sufficient calibration]\label{thm:calib}
+The delivery option is worthless at every price level, $d_i(s)=d_j(s)$ for all $i,j$ and all
+$s>0$, if and only if $r_i=r_j$ and $f_i=f_j$ for all $i,j$: conversion factors are
+proportional to throughput \emph{and} substitution frictions are uniform.
+\end{theorem}
+
+\begin{proof}
+Sufficiency is immediate. For necessity evaluate at $s=1$ and $s=2$:
+$r_i+f_i=r_j+f_j$ and $2r_i+f_i=2r_j+f_j$ give $r_i=r_j$ and then $f_i=f_j$.
+\end{proof}
+
+Theorem~\ref{thm:calib} has a negative reading. Conversion factors are a one-dimensional
+instrument per grade, whereas the relative cost of two grades moves with the price level
+whenever frictions differ. A grade-specific friction cannot be absorbed into a fixed
+conversion factor.
+
+\begin{proposition}[Gresham's law for compute]\label{prop:gresham}
+With quality-proportional prices and a uniform friction $f_0$, for every $s>0$ grade $i$ is
+CTD if and only if $r_i\le r_j$ for all $j$, and $d_j(s)-d_k(s)=s\,(r_j-r_k)$.
+\end{proposition}
+
+The most over-credited grade is always the one delivered, and the distortion grows linearly
+in the price level: miscalibration is most costly exactly when compute is scarce.
+
+\begin{proposition}[Exact hedge ratio]\label{prop:hedge}
+Let $\theta_k,c_k,c_j>0$, and let $k$ be CTD under quality-proportional prices and no
+friction, so the future settles at $\theta_k s/c_k$. A GPU-hour of grade $j$ is perfectly
+hedged at every $s>0$ by $h$ futures if and only if $h=\theta_j c_k/\theta_k$. The naive
+exchange ratio $h=c_j$ is exact at every $s>0$ if and only if $r_j=r_k$.
+\end{proposition}
+
+\begin{proposition}[CTD switch at the reference price]\label{prop:switch}
+Let two grades have $r_i<r_j$ and be equalized at a reference price,
+$r_i s_0+f_i=r_j s_0+f_j$. Then for every $s\in\R$: $d_i(s)<d_j(s)\iff s>s_0$ and
+$d_j(s)<d_i(s)\iff s<s_0$.
+\end{proposition}
+
+\begin{proof}[Proof of Propositions~\ref{prop:gresham}--\ref{prop:switch}]
+All three follow from $d_i(s)=r_i s+f_i$. In Proposition~\ref{prop:gresham},
+$d_j(s)-d_k(s)=s(r_j-r_k)$ has the sign of $r_j-r_k$ for $s>0$. In
+Proposition~\ref{prop:hedge} the hedged residual is $\theta_j s-h\,r_k s$, which vanishes for
+all $s>0$ if and only if $h=\theta_j/r_k$. In Proposition~\ref{prop:switch},
+$d_j(s)-d_i(s)=(r_j-r_i)(s-s_0)$.
+\end{proof}
+
+Thus a friction-compensating calibration is correct at a single price level and flips the
+CTD on either side of it, just as a Treasury conversion factor is exact at a single yield.
+
+\subsection{Basis risk}
+
+Idiosyncratic grade premia cannot be calibrated away. Let the unit cost of grade $i$ be
+$s+\varepsilon_i$ under calibration, with $|\varepsilon_i|\le\bar\varepsilon$.
+
+\begin{theorem}[Basis bounds under calibration]\label{thm:basis}
+Let $k$ be CTD for $d_i=s+\varepsilon_i$ with $|\varepsilon_i|\le\bar\varepsilon$, and let $y$
+be a delivery mix with index $\bar d=\sum_i y_i d_i$. Then for every grade $j$,
+\[
+0\le d_j-d_k\le 2\bar\varepsilon,\qquad |\bar d-s|\le\bar\varepsilon,\qquad
+0\le \bar d-d_k\le 2\bar\varepsilon .
+\]
+For every $\bar\varepsilon\ge 0$, the bound $2\bar\varepsilon$ is attained in a two-grade
+basket with $\varepsilon=(-\bar\varepsilon,\bar\varepsilon)$.
+\end{theorem}
+
+\begin{proof}
+$d_j-d_k=\varepsilon_j-\varepsilon_k$ is non-negative because $k$ is CTD and at most
+$2\bar\varepsilon$. Next, $\bar d-s=\sum_i y_i\varepsilon_i$ is a convex combination of the
+premia. The third claim combines Theorem~\ref{thm:ctd} with the first, and the two-point
+profile $(-\bar\varepsilon,\bar\varepsilon)$ has CTD at $-\bar\varepsilon$ for
+$\bar\varepsilon\ge 0$.
+\end{proof}
+
+\begin{proposition}[Basis decomposition under miscalibration]\label{prop:decomp}
+Let $d_i=r_i(s+\varepsilon_i)$ with $r_i>0$ and $|\varepsilon_i|\le\bar\varepsilon\le s$, let
+$k$ be CTD and let $m^\ast$ minimize $r_i$. Then for every $j$,
+\[
+0\;\le\; d_j-d_k\;\le\;(r_j-r_{m^\ast})\,s+(r_j+r_{m^\ast})\,\bar\varepsilon .
+\]
+\end{proposition}
+
+\begin{proof}
+$d_j\le r_j(s+\bar\varepsilon)$, and
+$d_k\ge r_k(s-\bar\varepsilon)\ge r_{m^\ast}(s-\bar\varepsilon)$ because
+$s-\bar\varepsilon\ge 0$.
+\end{proof}
+
+The first term is a calibration distortion that scales with the price level; the second is
+the irreducible idiosyncratic component.
+
+\section{Arbitrage-free pricing of non-storable compute}\label{sec:nonstor}
+
+\subsection{The failure of cost-of-carry}
+
+Let a survival factor $\vartheta\ge 0$ ($\vartheta\in[0,1]$ for physical storage) of a unit
+bought today survive to delivery. Cash-and-carry (buy one unit at $S_0>0$, finance at gross
+rate $R>0$, deliver the surviving $\vartheta$ units into a forward at $F$) earns
+$\vartheta F-S_0R$.
+
+\begin{proposition}[Cost-of-carry and perishability]\label{prop:carry}
+Let $\vartheta\ge 0$, $S_0>0$ and $R>0$. If $\vartheta>0$, cash-and-carry is strictly
+profitable ($\vartheta F-S_0R>0$) if and only if $F>S_0R/\vartheta$. Cash-and-carry is
+unprofitable at \emph{every} forward price $F\in\R$ ($\vartheta F-S_0R\le 0$ for all $F$) if
+and only if $\vartheta=0$.
+\end{proposition}
+
+\begin{proof}
+For $\vartheta>0$, $\vartheta F-S_0R>0$ rearranges to $F>S_0R/\vartheta$, and
+$F=(S_0R+1)/\vartheta$ yields a profit of $1$. If $\vartheta=0$ the payoff is $-S_0R<0$ at
+every $F$.
+\end{proof}
+
+Proposition~\ref{prop:carry} concerns the upper (contango) side only: cash-and-carry prevents
+$F$ from exceeding $S_0R/\vartheta$ when $\vartheta>0$, whereas bounding $F$ from below via a
+reverse-carry trade would require separate assumptions permitting spot borrowing or short
+selling of physical compute. For fully perishable compute ($\vartheta=0$), even the
+cash-and-carry upper bound disappears, so today's spot price places no upper bound on the
+forward.
+
+\subsection{The corridor}
+
+What bounds the forward instead is the support of the delivery-date spot. Running a GPU costs
+$\vlo$ per hour (energy and operations), and suppliers with idle perishable capacity undercut
+each other down to $\vlo$; when capacity binds, the spot price rises at most to a choke price
+or reservation cap $\vhi$ at which buyers defer or switch to an outside option. Hence
+$S\in[\vlo,\vhi]$.
+
+\begin{theorem}[Forward corridor]\label{thm:forward}
+\begin{enumerate}[label=(\alph*),itemsep=1pt]
+\item Let $S:\Omega\to[\vlo,\vhi]$ on a finite state space $\Omega$. Under any pricing
+measure $\pi$ on $\Omega$, $\vlo\le\E_\pi[S]\le\vhi$.
+\item Let $\vlo<\vhi$ and let $S:\Omega\to[\vlo,\vhi]$ attain both endpoints on $\Omega$
+(there exist $\omega_{\vlo},\omega_{\vhi}\in\Omega$ with $S(\omega_{\vlo})=\vlo$ and
+$S(\omega_{\vhi})=\vhi$). There is no forward position $a\in\R$ satisfying
+$a(S(\omega)-F)\ge 0$ for all $\omega\in\Omega$ and $a(S(\omega)-F)>0$ for some
+$\omega\in\Omega$ if and only if $\vlo<F<\vhi$.
+\item If $\vlo<\vhi$, then $\vlo<F<\vhi$ if and only if $F=(1-q)\vlo+q\vhi$ for some
+$q\in(0,1)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(a) is monotonicity of the expectation (and holds even when $\vlo=\vhi$). (b) If $F\le\vlo$
+the long position $a=1$ pays $S(\omega)-F\ge 0$ everywhere and
+$S(\omega_{\vhi})-F=\vhi-F>0$; symmetrically, $a=-1$ is an arbitrage when $F\ge\vhi$.
+Conversely, if $\vlo<F<\vhi$, non-negativity at $\omega_{\vlo}$ forces $a\le 0$ and at
+$\omega_{\vhi}$ forces $a\ge 0$, so $a=0$. (c) Since $\vhi-\vlo>0$, take
+$q=(F-\vlo)/(\vhi-\vlo)\in(0,1)$; the converse follows from $\vlo<\vhi$ and $0<q<1$.
+\end{proof}
+
+Both the strict gap $\vlo<\vhi$ and the attainability of both endpoints on $\Omega$ are
+essential in part~(b) (and $\vlo<\vhi$ is essential in part~(c), since at $\vlo=\vhi=F$ the
+open interval $(\vlo,\vhi)$ is empty whereas $(1-q)\vlo+q\vhi=F$ for any $q$). If the state
+space omits an endpoint---for example, if $S(\omega)=2$ identically inside $[1,3]$---then an
+interior price such as $F=3/2$ still gives a long forward a sure profit of $1/2$. When both
+endpoints are possible, part~(b) is a fundamental theorem of asset pricing
+\cite{harrison1979} without storage, and today's spot plays no role.
+
+\subsection{Capped calls and puts}
+
+Consider a call struck at $X\in[\vlo,\vhi]$ with forward-settled premium $C$.
+
+\begin{lemma}[Super-hedge]\label{lem:super}
+For $\vlo<\vhi$, $X\in[\vlo,\vhi]$ and $S\in[\vlo,\vhi]$,
+$\pos{S-X}\le\frac{\vhi-X}{\vhi-\vlo}\,(S-\vlo)$.
+\end{lemma}
+
+\begin{proof}
+$S-X=\frac{\vhi-X}{\vhi-\vlo}(S-\vlo)-\frac{(X-\vlo)(\vhi-S)}{\vhi-\vlo}$, and the subtracted
+fraction is non-negative since $\vhi-\vlo>0$ and $X,S\in[\vlo,\vhi]$; the right-hand side is
+itself non-negative.
+\end{proof}
+
+\begin{theorem}[Capped-call corridor]\label{thm:call}
+Let $\vlo<\vhi$ and $X\in[\vlo,\vhi]$.
+\begin{enumerate}[label=(\alph*),itemsep=1pt]
+\item For any $S:\Omega\to[\vlo,\vhi]$ on a finite state space and any pricing measure $\pi$
+with $F=\E_\pi[S]$,
+\[
+\pos{F-X}\;\le\;\E_\pi\!\left[\pos{S-X}\right]\;\le\;\frac{(\vhi-X)(F-\vlo)}{\vhi-\vlo}.
+\]
+\item If $C>\frac{(\vhi-X)(F-\vlo)}{\vhi-\vlo}$, selling the call and buying
+$(\vhi-X)/(\vhi-\vlo)$ forwards earns a strictly positive payoff
+$C-\pos{S-X}+\frac{\vhi-X}{\vhi-\vlo}(S-F)>0$ in every state $S\in[\vlo,\vhi]$. If $C<0$,
+buying the call earns $\pos{S-X}-C>0$ for every $S\in\R$; if $C<F-X$, buying the call and
+selling one forward earns $\pos{S-X}-C-(S-F)>0$ for every $S\in\R$.
+\item For every $F\in[\vlo,\vhi]$ and every $C$ satisfying
+$\pos{F-X}\le C\le\frac{(\vhi-X)(F-\vlo)}{\vhi-\vlo}$, there exist weights $a,b,c\ge 0$ with
+$a+b+c=1$ (zero weights permitted) such that $a\vlo+bF+c\vhi=F$ and
+$a\pos{\vlo-X}+b\pos{F-X}+c\pos{\vhi-X}=C$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(a) The lower bound is Jensen's inequality; the upper bound integrates Lemma~\ref{lem:super}.
+(b) By Lemma~\ref{lem:super} the first portfolio pays at least
+$C-\frac{(\vhi-X)(F-\vlo)}{\vhi-\vlo}>0$ on $[\vlo,\vhi]$, while $\pos{S-X}\ge 0$ and
+$\pos{S-X}\ge S-X$ give the two lower-bound portfolios. (c) Write $L=\pos{F-X}$ and
+$U=(\vhi-X)(F-\vlo)/(\vhi-\vlo)$. Because $F,X\in[\vlo,\vhi]$ and $\vlo<\vhi$, $L\le U$. If
+$L=U$, then $C=L$ and the point mass $(a,b,c)=(0,1,0)$ at $F$ suffices. If $L<U$, set
+$t=(C-L)/(U-L)\in[0,1]$ and take $a=t(\vhi-F)/(\vhi-\vlo)$, $b=1-t$ and
+$c=t(F-\vlo)/(\vhi-\vlo)$, which are non-negative precisely because $F\in[\vlo,\vhi]$.
+\end{proof}
+
+The attainment statement in part~(c) (like Proposition~\ref{prop:calendar} below) asserts the
+existence of a pricing distribution on $\{\vlo,F,\vhi\}$, allowing zero weights at boundary
+prices such as $F=\vlo$ or $F=\vhi$; it does not certify absence of arbitrage on an arbitrary
+fixed state space $\Omega$ (where, by Theorem~\ref{thm:forward}(b), boundary forward prices
+admit arbitrage whenever both endpoints are attainable). The upper bound is linear in $F$ and
+is reached when the spot is concentrated on $\{\vlo,\vhi\}$, so a compute call is a claim on
+scarcity states.
+
+\begin{corollary}[Parity and the capped-put corridor]\label{cor:put}
+Let $\vlo<\vhi$, $X\in[\vlo,\vhi]$, and $S:\Omega\to[\vlo,\vhi]$ on a finite state space.
+Under any pricing measure $\pi$ with $F=\E_\pi[S]$,
+$\E_\pi[\pos{S-X}]-\E_\pi[\pos{X-S}]=F-X$, and
+\[
+\pos{X-F}\;\le\;\E_\pi\!\left[\pos{X-S}\right]\;\le\;\frac{(X-\vlo)(\vhi-F)}{\vhi-\vlo}.
+\]
+\end{corollary}
+
+Put-call parity holds relative to the forward $F=\E_\pi[S]$ rather than today's spot, and so
+survives perishability intact.
+
+\subsection{Scarcity premium and capacity}
+
+Let linear inverse demand be $S=A-BQ$ with $B>0$, let capacity be $K$, and let perishable
+supply be offered whenever the price covers $\vlo$. A pair $(S,Q)$ \emph{clears} if either
+$Q=K$ and $S\ge\vlo$, or $Q<K$ and $S=\vlo$.
+
+\begin{proposition}[Spot clearing under a capacity ceiling]\label{prop:spot}
+If $(S,Q)$ clears with $B>0$ and $S=A-BQ$, then $S=\max\{\vlo,\,A-BK\}$, and $S>\vlo$ implies
+$Q=K$.
+\end{proposition}
+
+\begin{proof}
+If $Q=K$ then $S=A-BK\ge\vlo$. If $Q<K$ then $S=\vlo$ and
+$A-BK<A-BQ=\vlo$. In both cases $S=\max\{\vlo,A-BK\}$.
+\end{proof}
+
+By itself the linear clearing rule places no upper bound on $A-BK$: for a random demand
+intercept $A_\omega$, the resulting spot $S_\omega=\max\{\vlo,A_\omega-BK\}$ lies in a bounded
+corridor $[\vlo,\vhi]$ (with $\vhi\ge\vlo$) if and only if $A_\omega\le BK+\vhi$ in every
+state. Theorem~\ref{thm:capcall} holds without imposing an upper cap. Write
+$F(K)=\E_\pi[\max\{\vlo,A-BK\}]$ and $q(K)=\pi\{\max\{\vlo,A-BK\}>\vlo\}$ for the scarcity
+probability under a pricing measure $\pi$ on a finite state space.
+
+\begin{theorem}[The scarcity premium is a capacity call]\label{thm:capcall}
+Under any pricing measure $\pi$,
+$F(K)-\vlo=\E_\pi\!\left[\pos{A-(BK+\vlo)}\right]$. Moreover, for $B>0$ and every
+$\Delta\ge 0$,
+\[
+B\Delta\,q(K+\Delta)\;\le\;F(K)-F(K+\Delta)\;\le\;B\Delta\,q(K).
+\]
+\end{theorem}
+
+\begin{proof}
+The identity is $\max\{\vlo,x\}-\vlo=\pos{x-\vlo}$ with $x=A-BK$. For the sandwich, the
+state-by-state price drop $\max\{\vlo,A-BK\}-\max\{\vlo,A-B(K+\Delta)\}$ equals $B\Delta$ when
+the market remains scarce after expansion, vanishes when it was slack before, and lies in
+$[0,B\Delta]$ in between. Take expectations.
+\end{proof}
+
+The forward premium over marginal cost is a call on demand struck at the capacity-clearing
+level, and the sensitivity of the forward price to capacity is bracketed by pre- and
+post-expansion scarcity probabilities.
+
+\begin{proposition}[Scarcity premium and forward-to-spot ratio bounds]\label{prop:back}
+If $S:\Omega\to[\vlo,\vhi]$ on a finite state space and $\pi$ is a pricing measure, then
+$\E_\pi[S]-\vlo\le\pi\{S>\vlo\}\,(\vhi-\vlo)$. If moreover $\vlo>0$ and today's spot $S_0$ and
+the forward $F$ both lie in $[\vlo,\vhi]$, then
+\[
+\frac{\vlo}{\vhi}\;\le\;\frac{F}{S_0}\;\le\;\frac{\vhi}{\vlo},
+\qquad\text{and}\qquad \frac{F}{S_0}=\frac{\vlo}{\vhi}\iff F=\vlo\ \text{and}\ S_0=\vhi .
+\]
+\end{proposition}
+
+\begin{proof}
+State by state $S-\vlo\le(\vhi-\vlo)\mathbf 1_{\{S>\vlo\}}$. For the ratio,
+$F\vhi\ge\vlo\vhi\ge\vlo S_0$, and since $\vlo,\vhi>0$ equality forces $F=\vlo$ and
+$S_0=\vhi$; the upper bound is symmetric.
+\end{proof}
+
+When $\vlo<\vhi$, the ratio $F/S_0$ can reach $\vlo/\vhi<1$ (deep backwardation, when a
+currently capped spot $S_0=\vhi$ coexists with $F=\vlo$) or $\vhi/\vlo>1$ (deep contango,
+which cash-and-carry would cap at $R/\vartheta$ for a storable good with $\vartheta>0$); when
+$\vlo=\vhi$, the corridor collapses to $F/S_0=1$. Note two distinctions. First, storability
+alone does not make deep backwardation $F/S_0=\vlo/\vhi$ an arbitrage: cash-and-carry earns
+$\vartheta F-S_0R<0$ whenever $\vartheta F<S_0R$ (in particular whenever $\vartheta\in[0,1]$,
+$R\ge 1$ and $F<S_0$), and profiting from $F<S_0$ requires separate reverse-carry (spot
+short-selling or borrowing) assumptions. Second, attaining the lower endpoint $F=\vlo$ is
+consistent with the weak corridor assumption $F\in[\vlo,\vhi]$ (for instance, when the
+delivery-date spot is deterministically $\vlo$), whereas in the strict no-arbitrage setting of
+Theorem~\ref{thm:forward}(b)---where $\vlo<\vhi$ and both endpoints remain possible at
+delivery---setting $F=\vlo$ would admit a long-forward arbitrage.
+
+\subsection{Settlement style and the term structure}
+
+\begin{proposition}[Physical-versus-cash parity corridor]\label{prop:parity}
+Let $t_\ell,t_s\in\R$ denote the long's cost of taking and reselling physical delivery and the
+short's cost of sourcing and making delivery (with $t_\ell,t_s\ge 0$ in economic
+applications). Neither spread (long physical and short cash-settled, or the reverse) earns a
+positive profit in any spot state $S\in\R$ if and only if $-t_\ell\le F_p-F_c\le t_s$. When
+$t_\ell=t_s=0$ this is equivalent to $F_p=F_c$.
+\end{proposition}
+
+\begin{proof}
+The first spread pays $(S-t_\ell-F_p)+(F_c-S)=F_c-F_p-t_\ell$ for every $S$, and the second
+pays $F_p-F_c-t_s$.
+\end{proof}
+
+\begin{proposition}[Calendar-spread decoupling]\label{prop:calendar}
+For $\vlo<\vhi$ and any $F_1,F_2\in[\vlo,\vhi]$ there is a single pricing measure (with zero
+weights allowed at boundary prices) on $\{\vlo,\vhi\}^2$ under which the forwards for two
+delivery slots are $F_1$ and $F_2$.
+\end{proposition}
+
+\begin{proof}
+Take the product measure in which slot $i$ is capped with probability
+$q_i=(F_i-\vlo)/(\vhi-\vlo)\in[0,1]$.
+\end{proof}
+
+Compute delivered in two slots is two different goods: no carry relation restricts the
+calendar spread, so each delivery slot must sustain its own liquidity.
+
+\section{Clearing, preemption default and the default waterfall}\label{sec:ccp}
+
+\subsection{The waterfall}
+
+A defaulting member leaves a close-out loss $e$. It is absorbed, in order, by the defaulter's
+initial margin $m$, the defaulter's guaranty-fund contribution $g$, the CCP's own capital
+$k$ (skin-in-the-game), and the survivors' guaranty fund $G$; anything left is unfunded.
+Write $u=\pos{e-m-g}$ for the loss reaching mutualized resources and define the five layers
+\begin{align*}
+\ell_1&=\min\{e,m\}, & \ell_2&=\min\{\pos{e-m},g\}, & \ell_3&=\min\{u,k\},\\
+\ell_4&=\min\{\pos{u-k},G\}, & \ell_5&=\pos{u-k-G}. &&
+\end{align*}
+
+\begin{proposition}[Conservation and seniority]\label{prop:waterfall}
+For $g,k,G\ge 0$: $\ell_1+\ell_2+\ell_3+\ell_4+\ell_5=e$. For $g,k\ge 0$: if $\ell_4>0$ then
+$\ell_1=m$, $\ell_2=g$ and $\ell_3=k$.
+\end{proposition}
+
+\begin{proof}
+Conservation is a case analysis on the layer in which the loss is exhausted. If $\ell_4>0$
+then $u>k\ge 0$, hence $e-m-g>k$, so the first three layers are full.
+\end{proof}
+
+For a finite member set $I$ and a subset $D\subseteq I$ of defaulting members with exposures
+$e_i$, let $U(D)=\sum_{i\in D}\pos{e_i-m_i-g_i}$. There is \emph{zero contagion} beyond CCP
+capital if $U(D)\le k$.
+
+\begin{theorem}[Zero contagion and defaulter-pays margin]\label{thm:zero}
+\begin{enumerate}[label=(\alph*),itemsep=1pt]
+\item For any finite member set $I$, $U(D)\le k$ holds for every subset $D\subseteq I$ if
+and only if $U(I)\le k$.
+\item Let $\sigma\ge 0$ and let member $i$ hold position $x_i$ marked against a common price
+shock $\Delta\in[-\sigma,\sigma]$, so that $e_i=-x_i\Delta$. Then no member's default leaves
+a positive uncovered loss ($\pos{-x_i\Delta-m_i-g_i}=0$ for all $i$) under any admissible
+shock $|\Delta|\le\sigma$ if and only if $|x_i|\,\sigma\le m_i+g_i$ for every $i$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(a) $U$ is monotone in $D$ because each summand is non-negative. (b) For $|\Delta|\le\sigma$,
+$-x_i\Delta\le|x_i|\sigma$; conversely, because $\sigma\ge 0$, both $\Delta=\sigma$ and
+$\Delta=-\sigma$ satisfy $|\Delta|\le\sigma$, attaining $|x_i|\sigma$ according to the sign of
+$x_i$.
+\end{proof}
+
+Part~(b) is the defaulter-pays rule under perfectly correlated shocks: because every short
+loses in the same price spike, margin must cover the full stress move position by position.
+
+\begin{theorem}[Cover-$d$ thresholds]\label{thm:coverd}
+Let a finite set of $N\in\N$ symmetric members have exposure $e$, margin $m$ and contribution
+$g\ge 0$, and let $k\ge 0$ and $d\in\N$.
+\begin{enumerate}[label=(\alph*),itemsep=1pt]
+\item For $1\le d\le N$: $U(D)\le k$ for every default set $D$ with $|D|\le d$ if and only if
+$m+g\ge e-k/d$.
+\item For $0\le d\le N$: prefunded resources absorb every default set $D$ with $|D|\le d$,
+$|D|\,u\le k+(N-|D|)\,g$, if and only if
+\[
+N g\;\ge\;d\,(e-m)-k .
+\]
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(a) Since $1\le d\le N$, a subset of cardinality $d$ exists and maximizes $|D|\,u$, giving
+$d\,\pos{e-m-g}\le k$, which for $k\ge 0$ and $d\ge 1$ is $e-m-g\le k/d$. (b) For
+$|D|=j\le d$ and $u>0$, $j(e-m-g)\le k+(N-j)g$ rearranges to $j(e-m)-k\le Ng$, which is
+tightest at $j=d\le N$; when $u=0$ both sides hold because $k,(N-j)g\ge 0$ and
+$d(e-m)-k\le dg\le Ng$.
+\end{proof}
+
+The Cover-$d$ guaranty fund is linear in the number of covered defaults and in the margin
+shortfall $e-m$, and each unit of CCP capital substitutes one-for-one for mutualized funds.
+
+\begin{proposition}[Bounded survivor liability]\label{prop:survivor}
+Let survivors $j\in\mathcal S$ have contributions $g_j\ge 0$ with $G=\sum_{j\in\mathcal S}g_j>0$
+and let the survivors' layer face $H\ge 0$. Under pro-rata allocation each survivor is charged
+$\min\{H,G\}\,g_j/G\le g_j$, and the charges sum to $\min\{H,G\}$.
+\end{proposition}
+
+\begin{proof}
+$\min\{H,G\}\le G$ gives the bound, and $\sum_{j\in\mathcal S} g_j/G=1$ gives the total.
+\end{proof}
+
+\subsection{Wrong-way risk}
+
+Suppliers naturally hold compute-correlated assets: claims on their own capacity, compute
+credits or GPU-backed paper. Suppose a share $w$ of posted nominal margin $N_0$ is posted in
+such collateral and loses a fraction $\beta$ of its value in the default state. When modeling
+the loss rate as a function of the stress shock $\sigma>0$ that drives exposure $x\sigma$, an
+uncapped linear specification $\beta(\sigma)=\gamma\sigma$ would extrapolate collateral losses
+past $100\%$ whenever $0<w<1$ and $\gamma\sigma=1/w>1$, creating an artificial singularity at
+$\sigma=1/(w\gamma)$. Capping the collateral loss at total wipeout,
+$\beta(\sigma)=\min\{\gamma\sigma,1\}$, keeps the cash share $1-w$ intact while preserving
+strict superlinear margin growth on the uncapped range $\gamma\sigma\le 1$ whenever
+$w\gamma>0$ and retained collateral remains positive ($w\gamma\sigma<1$).
+
+\begin{theorem}[Wrong-way amplification and capped-loss margin spiral]\label{thm:wrongway}
+\begin{enumerate}[label=(\alph*),itemsep=1pt]
+\item If $w\beta<1$, the nominal posting covers the exposure, $e\le N_0(1-w\beta)$, if and
+only if $N_0\ge e/(1-w\beta)$; and for $e>0$, $w\beta>0$ the requirement strictly exceeds $e$.
+\item Let $x>0$, $w\in[0,1]$ and $\gamma\ge 0$, and let compute-correlated collateral lose
+$\min\{\gamma\sigma,1\}$ at shock $\sigma>0$ while exposure is $x\sigma$. Then:
+(i)~a covering posting $N_0\ge 0$ satisfying $x\sigma\le N_0(1-w\min\{\gamma\sigma,1\})$
+exists if and only if $w<1$ or $\gamma\sigma<1$;
+(ii)~if $w<1$, the posting $N_0=x\sigma/(1-w)$ covers at every $\sigma>0$, bounding
+amplification by $1/(1-w)$; and
+(iii)~on the uncapped range $0<\sigma_1<\sigma_2$ with $w\gamma>0$, $\gamma\sigma_2\le 1$ and
+$w\gamma\sigma_2<1$, required margin per unit shock is strictly increasing:
+\[
+\frac{x}{1-w\min\{\gamma\sigma_1,1\}}\;<\;\frac{x}{1-w\min\{\gamma\sigma_2,1\}}.
+\]
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(a) Divide by $1-w\beta>0$; the strict inequality is $1-w\beta<1$. (b) Since $w\in[0,1]$ and
+$\min\{\gamma\sigma,1\}\in[0,1]$, the retained fraction $1-w\min\{\gamma\sigma,1\}$ vanishes
+if and only if $w=1$ and $\gamma\sigma\ge 1$ (where no $N_0\ge 0$ can cover $x\sigma>0$), and
+is strictly positive otherwise (where $N_0=x\sigma/(1-w\min\{\gamma\sigma,1\})$ covers). When
+$w<1$, $1-w\le 1-w\min\{\gamma\sigma,1\}$ yields~(ii). When $\gamma\sigma_2\le 1$,
+$\min\{\gamma\sigma_i,1\}=\gamma\sigma_i$ for $i=1,2$, and~(iii) follows from
+$w\gamma\sigma_1<w\gamma\sigma_2<1$.
+\end{proof}
+
+Thus only a $100\%$ compute-collateralized posting ($w=1$) can become completely uncoverable
+once collateral is wiped out ($\gamma\sigma\ge 1$); any positive cash requirement ($w<1$)
+eliminates the singularity at the price of a worst-case multiplier $1/(1-w)$, while for
+$w\gamma>0$ required margin per unit shock remains strictly increasing in $\sigma$ on the
+uncapped range where $\gamma\sigma\le 1$ and $w\gamma\sigma<1$.
+
+\begin{proposition}[Haircut neutralization]\label{prop:haircut}
+Let $w>0$, $e>0$ and let the CCP credit compute-correlated collateral at a haircut $\xi$
+with $w\xi<1$. Every posting $N_0\ge 0$ that passes the margin test, $e\le N_0(1-w\xi)$,
+covers the realized exposure, $e\le N_0(1-w\beta)$, if and only if $\xi\ge\beta$.
+\end{proposition}
+
+\begin{proof}
+If $\xi\ge\beta$ the realized value is at least the credited value. Conversely, the smallest
+passing posting $N_0=e/(1-w\xi)\ge 0$ covers only if $1-w\beta\ge 1-w\xi$.
+\end{proof}
+
+\subsection{Strategic delivery default}
+
+A supplier who sold forward at $F$ can divert capacity to the spot market at delivery. Its
+loss from defaulting is at most its posted collateral $M$ and its franchise value $V$:
+whatever contractual penalty $z$ is written, only $\min\{z,M\}$ is collectible.
+
+\begin{theorem}[Incentive-compatible margin under limited liability]\label{thm:ic}
+There exists a contractual penalty $z\in\R$ such that delivery is weakly preferred in every
+spot state $S\le\vhi$, that is $S-\min\{z,M\}-V\le F$, if and only if
+\[
+M\;\ge\;\vhi-F-V .
+\]
+\end{theorem}
+
+\begin{proof}
+The binding state is $S=\vhi$, and $\min\{z,M\}\le M$ with equality at $z=M$.
+\end{proof}
+
+Contractual penalties cannot substitute for posted margin, and the bound is tightest for
+contracts sold cheaply relative to the cap $\vhi$.
+
+Default also carries a spot-market externality. When a supplier defaults, the CCP buys
+replacement compute, pushing the replacement price above the pre-default base spot $S_0$ and
+raising every other supplier's temptation to default. Let $I$ be a finite, non-empty set of
+$N\ge 1$ suppliers ($N\in\N$). We consider pure strategies: a profile
+$\sigma:I\to\{\mathrm{deliver},\mathrm{default}\}$ assigns each supplier a deterministic
+Boolean action. Normalizing the delivery payoff to zero, supplier $i$'s net gain from
+defaulting when $j(\sigma,i)=|\{k\in I\setminus\{i\}:\sigma(k)=\mathrm{default}\}|$ other
+suppliers default is
+\[
+g_i(\sigma)\;=\;S_0+\eta\,j(\sigma,i)-F-\Pi ,
+\]
+where $S_0\in\R$ is the base spot price, $\eta$ is the replacement price impact per other
+defaulting supplier (so the post-impact replacement price $S_0+\eta\,j(\sigma,i)$ may exceed
+a cap $\vhi$ placed on the base spot $S_0$), and $\Pi$ is the total default penalty. A pure
+profile $\sigma$ is a \emph{pure-strategy Nash equilibrium} if $g_i(\sigma)\ge 0$ whenever
+$\sigma(i)=\mathrm{default}$ and $g_i(\sigma)\le 0$ whenever $\sigma(i)=\mathrm{deliver}$.
+
+\begin{theorem}[Pure-strategy equilibria of the delivery game]\label{thm:game}
+Let $N\ge 1$ suppliers play pure strategies.
+\begin{enumerate}[label=(\alph*),itemsep=1pt]
+\item Universal delivery is a pure-strategy Nash equilibrium if and only if $\Pi\ge S_0-F$.
+\item Universal default is a pure-strategy Nash equilibrium if and only if
+$\Pi\le S_0+\eta(N-1)-F$.
+\item Both pure profiles are Nash equilibria if and only if
+$S_0-F\le\Pi\le S_0+\eta(N-1)-F$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Because $N\ge 1$, the supplier set $I$ contains at least one player $i$ (without $N\ge 1$,
+both constant profiles would coincide and every equilibrium condition would be vacuous).
+(a) Under universal delivery every supplier faces $j=0$ and has deviation gain $S_0-F-\Pi\le 0$
+if and only if $\Pi\ge S_0-F$. (b) Under universal default every supplier faces $j=N-1$ other
+defaulters and weakly prefers default if and only if $S_0+\eta(N-1)-F-\Pi\ge 0$. (c) combines
+(a) and (b).
+\end{proof}
+
+The closed band in~(c) is a \emph{fragile region} of width $\eta(N-1)$ (for $\eta\ge 0$): a
+penalty that makes delivery individually optimal when others deliver still admits a
+self-fulfilling delivery run.
+
+\begin{theorem}[Run-proof penalty and equilibrium uniqueness]\label{thm:runproof}
+Let $N\ge 1$ suppliers play pure strategies and let $\eta\ge 0$. Delivering is strictly
+dominant for every supplier against every pure profile ($g_i(\sigma)<0$ for all $\sigma$ and
+all $i\in I$) if and only if
+\[
+\Pi\;>\;S_0+\eta\,(N-1)-F .
+\]
+When this strict inequality holds, universal delivery is the unique pure-strategy Nash
+equilibrium.
+\end{theorem}
+
+\begin{proof}
+For every supplier $i$ and pure profile $\sigma$, at most all other suppliers default, so
+$j(\sigma,i)\le N-1$, with equality in the all-default profile since $N\ge 1$. Because
+$\eta\ge 0$, $g_i(\sigma)\le S_0+\eta(N-1)-F-\Pi$, so $g_i(\sigma)<0$ holds for all
+$(\sigma,i)$ if and only if it holds in the all-default profile. Under strict dominance any
+pure profile with $\sigma(i)=\mathrm{default}$ violates $g_i(\sigma)\ge 0$.
+\end{proof}
+
+Whereas universal delivery requires only the weak unilateral bound $\Pi\ge S_0-F$, eliminating
+the run equilibrium and making delivery strictly dominant requires $\Pi$ to \emph{strictly
+exceed} the cascade-inflated threshold $S_0+\eta(N-1)-F$ (even when $\eta(N-1)=0$, equality
+$\Pi=S_0-F$ leaves universal default a best-response profile).
+
+\section{Secondary market-making and the standardization pooling theorem}\label{sec:mm}
+
+\subsection{Joint-participation spread floor and exact liquidity breakdown}
+
+A contract has value $\mu+\delta$ or $\mu-\delta$ with equal probability. A share $\alpha$ of
+arriving traders is informed and trades in the direction of the value; the rest buy or sell
+with equal probability.
+
+\begin{proposition}[Glosten--Milgrom quotes]\label{prop:gm}
+The expected value conditional on a buy is $\mu+\alpha\delta$, and conditional on a sale
+$\mu-\alpha\delta$.
+\end{proposition}
+
+\begin{proof}
+A buy arrives with probability $\tfrac12\bigl(\alpha+\tfrac{1-\alpha}{2}\bigr)$ in the
+high-value state and $\tfrac12\cdot\tfrac{1-\alpha}{2}$ in the low-value state, hence with
+total probability $\tfrac12$; Bayes' rule gives posterior mean $\mu+\alpha\delta$, and the
+sell side is symmetric.
+\end{proof}
+
+Now let participation respond endogenously to the quoted half-spread $h\in\R$. Hedgers of mass
+$\lambda>0$ obtain gross benefit $b$ from trading and participate if and only if $h\le b$.
+Informed traders of mass $\nu>0$ have private edge $\delta>0$ and participate if and only if
+$h<\delta$. Each trade costs the risk-neutral market maker $\kappa\ge 0$ in expected
+perishable-inventory loss. Profit and volume are
+\[
+\Pi_{\mathrm{mm}}(h)=\lambda(h-\kappa)\mathbf 1_{\{h\le b\}}+\nu(h-\delta-\kappa)\mathbf 1_{\{h<\delta\}},
+\qquad
+\mathrm{vol}(h)=\lambda\mathbf 1_{\{h\le b\}}+\nu\mathbf 1_{\{h<\delta\}} .
+\]
+The market is \emph{liquid} if there exists $h\in\R$ with $\mathrm{vol}(h)>0$ and
+$\Pi_{\mathrm{mm}}(h)\ge 0$, and \emph{frozen} otherwise. Write $\alpha=\nu/(\nu+\lambda)$ and
+$A=\alpha\delta+\kappa$.
+
+\begin{theorem}[Spread floor under joint participation]\label{thm:floor}
+Let $\lambda,\nu>0$.
+\begin{enumerate}[label=(\alph*),itemsep=1pt]
+\item At any quote serving both groups ($h\le b$ and $h<\delta$),
+$\Pi_{\mathrm{mm}}(h)\ge 0$ if and only if $h\ge\alpha\delta+\kappa$.
+\item A break-even quote serving both groups exists if and only if $\alpha\delta+\kappa\le b$
+\emph{and} $\alpha\delta+\kappa<\delta$.
+\item For $\delta>0$, the joint-participation floor $\alpha\delta+\kappa$ is strictly
+increasing in $\nu$ and in $\delta$ and strictly decreasing in $\lambda$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(a) When $h\le b$ and $h<\delta$, $\Pi_{\mathrm{mm}}(h)=(\nu+\lambda)(h-\alpha\delta-\kappa)$.
+(b) Necessity follows from~(a), which forces $\alpha\delta+\kappa\le h\le b$ and
+$\alpha\delta+\kappa\le h<\delta$; conversely $h=\alpha\delta+\kappa$ satisfies all three
+conditions. (c) follows from the monotonicity of $\nu/(\nu+\lambda)$.
+\end{proof}
+
+Under joint participation, the bid-ask spread is therefore at least $2(\alpha\delta+\kappa)$,
+and by Theorem~\ref{thm:floor}(b) a solvent quote serving \emph{both} groups requires the
+strict inventory inequality $\kappa<(1-\alpha)\delta$ (equivalently $A<\delta$) in addition
+to $A\le b$. That floor does \emph{not} apply to exclusion quotes $h\ge\delta$ that price
+informed orders out and serve hedgers alone: when $\delta\le A\le b$ (equivalently
+$\kappa\ge(1-\alpha)\delta$ and $b\ge A$), no quote with $h<\delta$ breaks even, yet a
+hedger-only quote such as $h=\max\{\delta,\kappa\}$ or $h=b$ achieves positive volume
+$\lambda$ and non-negative profit (including at the boundary $\kappa=(1-\alpha)\delta$, where
+$A=\delta$ so the formula $A$ still equals the exact benefit floor even though trading at
+$h=\delta$ excludes informed orders). Define the exact single-market benefit floor
+\[
+\bfl(\alpha,\delta,\kappa)\;=\;\min\{\alpha\delta+\kappa,\,\max\{\delta,\kappa\}\}.
+\]
+
+\begin{theorem}[Exact liquidity-breakdown threshold]\label{thm:liquid}
+For $\lambda,\nu,\delta>0$ and $\kappa\ge 0$, the market is liquid if and only if
+\[
+\alpha\delta+\kappa\le b\qquad\text{or}\qquad\bigl(\delta\le b\ \text{and}\ \kappa\le b\bigr),
+\]
+equivalently, if and only if $b\ge\bfl(\alpha,\delta,\kappa)$. In particular, when $b<\delta$
+the market is liquid if and only if $\alpha\delta+\kappa\le b$.
+\end{theorem}
+
+\begin{proof}
+If $h>b$, then either $h<\delta$ and $\Pi_{\mathrm{mm}}(h)=\nu(h-\delta-\kappa)<0$, or
+$h\ge\delta$ and $\mathrm{vol}(h)=0$. Thus any solvent quote with volume satisfies $h\le b$.
+If $h<\delta$, Theorem~\ref{thm:floor}(a) gives $A=\alpha\delta+\kappa\le h\le b$; if
+$h\ge\delta$, then $\delta\le h\le b$ and $\Pi_{\mathrm{mm}}(h)=\lambda(h-\kappa)\ge 0$ gives
+$\kappa\le h\le b$. Conversely, if $\delta\le b$ and $\kappa\le b$, the hedger-only quote
+$h=b$ has $h\ge\delta$, $\mathrm{vol}(b)=\lambda>0$ and
+$\Pi_{\mathrm{mm}}(b)=\lambda(b-\kappa)\ge 0$. If $A\le b$, split on $A<\delta$: when
+$A<\delta$, the joint quote $h=A$ has $\mathrm{vol}(A)=\lambda+\nu>0$ and
+$\Pi_{\mathrm{mm}}(A)=0$; when $\delta\le A\le b$, we have $\delta\le b$ and
+$\kappa\le A\le b$, so the hedger-only quote $h=b$ again yields $\mathrm{vol}(b)=\lambda>0$
+and $\Pi_{\mathrm{mm}}(b)\ge 0$. The equivalence with $b\ge\bfl(\alpha,\delta,\kappa)$ is
+standard $\min$/$\max$ logic.
+\end{proof}
+
+\subsection{Perishable inventory and the pre-expiry window}
+
+A market maker carrying inventory into expiry must unwind it or absorb a perishable delivery
+loss $\ell>0$. Let time to expiry be measured in integer periods $\tau\in\N$. Conditional on
+an inventory unit still being unmatched at the start of a period, an offsetting order arrives
+during that period with probability $a\in(0,1)$, so the probability of remaining unmatched
+across $\tau$ periods is $(1-a)^\tau$ and expected inventory cost per trade is
+$\kappa(\tau)=(1-a)^{\tau}\ell$.
+
+Because actual liquidity allows exclusion quotes whenever $b\ge\delta$, the relevant
+zero-inventory baseline is
+\[
+h_0\;=\;\begin{cases}
+\alpha\delta, & \text{if } b<\delta,\\
+0, & \text{if } b\ge\delta.
+\end{cases}
+\]
+Indeed, by Theorem~\ref{thm:liquid}, when $b<\delta$ the market at period $\tau$ is liquid if
+and only if $\alpha\delta+\kappa(\tau)\le b$, whereas when $b\ge\delta$ (so $\delta\le b$
+holds automatically and $\alpha\delta+\kappa(\tau)\ge\kappa(\tau)$) the market is liquid if
+and only if $\kappa(\tau)\le b$; in both regimes liquidity at $\tau$ is equivalent to
+$h_0+\kappa(\tau)\le b$. Using $\alpha\delta+\kappa(\tau)\le b$ when $b\ge\delta$ can
+overstate the frozen window even when the market is frozen at $\tau=0$.
+
+\begin{proposition}[Pre-expiry liquidity window]\label{prop:window}
+Let $\lambda,\nu,\delta,\ell>0$, $a\in(0,1)$, and define $h_0$ as above. Suppose
+$h_0<b<h_0+\ell$, so the market is liquid without inventory cost and frozen at expiry
+($\tau=0$). Then there exists an integer cutoff $\tau^\ast\in\N$ with $\tau^\ast\ge 1$ such
+that for every $\tau\in\N$ the market with inventory cost $\kappa(\tau)$ is liquid if and only
+if $\tau\ge\tau^\ast$ (in particular, $\tau=\tau^\ast$ is liquid and $0\le\tau<\tau^\ast$ is
+frozen). Moreover, for any $a'\in[a,1)$ with $\lambda,\nu,\delta,b,\ell$ held fixed, if the
+market is liquid at $(a,\tau)$ then it is liquid at $(a',\tau)$.
+\end{proposition}
+
+\begin{proof}
+As noted above, liquidity at $\tau$ is equivalent to $h_0+(1-a)^\tau\ell\le b$. Since
+$1-a\in(0,1)$ and $b-h_0>0$, $(1-a)^\tau\ell$ decreases strictly to $0$ with
+$(1-a)^0\ell=\ell>b-h_0$. Hence $\{\tau\in\N:h_0+\kappa(\tau)\le b\}$ is non-empty, upward
+closed and excludes $0$; its least element $\tau^\ast\ge 1$ satisfies the equivalence. Raising
+$a$ to $a'\in[a,1)$ lowers $(1-a')^\tau\ell\le(1-a)^\tau\ell$, preserving
+$h_0+\kappa(\tau)\le b$.
+\end{proof}
+
+Positions in a perishable compute contract must therefore be closed or rolled by $\tau^\ast$,
+and a lower conditional offsetting-order arrival hazard $a$ (holding $\lambda,\nu,\delta,b,\ell$
+fixed) weakly lengthens the pre-expiry freeze.
+
+\subsection{Information dilution under CTD settlement}
+
+Consider a finite basket $I$ of $n=|I|\ge 1$ grades. To separate the information signal from
+the shock amplitude (including the degenerate case $\delta=0$), let a state be a Boolean label
+vector $\omega:I\to\{\mathrm{dear},\mathrm{cheap}\}$, where grade $g$ experiences per-CIU
+shock $\varepsilon_g(\omega)=+\delta$ if $\omega_g=\mathrm{dear}$ and $-\delta$ if
+$\omega_g=\mathrm{cheap}$ (for $\delta>0$ the label $\omega_g$ and the numerical event
+$\varepsilon_g=\pm\delta$ coincide). Define the CTD-settled pooled shock
+$\varepsilon_{\mathrm{ctd}}(\omega)=+\delta$ if $\omega_g=\mathrm{dear}$ for every $g\in I$,
+and $-\delta$ otherwise.
+
+\begin{lemma}[Minimum representation and state count]\label{lem:count}
+For $n\ge 1$ and $\delta\ge 0$, $\varepsilon_{\mathrm{ctd}}(\omega)=\min_{g\in I}\varepsilon_g(\omega)$
+for every $\omega$. Among all $2^n$ label vectors, exactly half ($2^{n-1}$) satisfy
+$\omega_g=\mathrm{dear}$ for any given grade $g$.
+\end{lemma}
+
+\begin{proof}
+If every grade is dear then every $\varepsilon_g(\omega)=\delta$; otherwise some grade is
+cheap with $-\delta\le\delta$. Flipping coordinate $g$ bijects $\{\omega:\omega_g=\mathrm{dear}\}$
+onto its complement.
+\end{proof}
+
+Under independent fair grade labels (uniform weights $2^{-n}$ on $\{\mathrm{dear},\mathrm{cheap}\}^I$),
+write $\E$ for expectation and $\E[\,\cdot\mid\omega_g]$ for expectation conditional on grade
+$g$'s label.
+
+\begin{theorem}[Information dilution under independent fair labels]\label{thm:dilution}
+Under independent fair grade labels, for every $\delta\in\R$ and every grade $g\in I$,
+$\E[\varepsilon_{\mathrm{ctd}}]=-\delta+2\delta/2^{n}$, and
+\[
+\E[\varepsilon_{\mathrm{ctd}}\mid\omega_g=\mathrm{dear}]-\E[\varepsilon_{\mathrm{ctd}}]
+\;=\;\E[\varepsilon_{\mathrm{ctd}}]-\E[\varepsilon_{\mathrm{ctd}}\mid\omega_g=\mathrm{cheap}]
+\;=\;\frac{2\delta}{2^{n}} .
+\]
+\end{theorem}
+
+\begin{proof}
+For every $\delta\in\R$ and label vector $\omega$,
+$\varepsilon_{\mathrm{ctd}}(\omega)=-\delta+2\delta\,\mathbf 1_{\{\forall j,\,\omega_j=\mathrm{dear}\}}$.
+Exactly one of the $2^n$ label vectors is the all-dear vector satisfying
+$\forall j,\,\omega_j=\mathrm{dear}$, giving
+$\E[\varepsilon_{\mathrm{ctd}}]=-\delta+2\delta\cdot 2^{-n}$. Among the $2^{n-1}$ label
+vectors with $\omega_g=\mathrm{dear}$, that all-dear vector occurs once, giving conditional
+mean $-\delta+2\delta\cdot 2^{1-n}$; among the $2^{n-1}$ label vectors with
+$\omega_g=\mathrm{cheap}$ it never occurs, giving conditional mean $-\delta$.
+\end{proof}
+
+Thus under independent fair labels the conditional mean shift is $\delta_n=2\delta/2^n$,
+which equals $\delta$ at $n=1$ and halves with each added grade (whereas an equally weighted
+index dilutes at rate $\delta/n$). The signed algebraic identities in
+Theorem~\ref{thm:dilution} and Propositions~\ref{prop:ebasis}--\ref{prop:dependent} hold for
+every $\delta\in\R$, while their minimum-settlement and non-negative edge interpretation uses
+$\delta\ge 0$ as in Lemma~\ref{lem:count} (and $\delta>0$ in the trading model below).
+
+\begin{proposition}[Expected basis under independent fair labels]\label{prop:ebasis}
+Under independent fair grade labels, for every $\delta\in\R$ and grade $g\in I$,
+$\E[\varepsilon_g-\varepsilon_{\mathrm{ctd}}]=\delta\,(1-2/2^{n})=\delta-\delta_n$.
+\end{proposition}
+
+\begin{proof}
+$\E[\varepsilon_g]=0$ by Lemma~\ref{lem:count}, so
+$\E[\varepsilon_g-\varepsilon_{\mathrm{ctd}}]=-\E[\varepsilon_{\mathrm{ctd}}]=\delta-2\delta/2^n$.
+\end{proof}
+
+Notice that the lost edge $\delta-\delta_n$ equals the expected basis created. That
+one-for-one conservation does \emph{not} require independence across grades: independence only
+fixes the all-dear probability at $2^{-n}$.
+
+\begin{proposition}[Distribution-free one-for-one edge--basis identity]\label{prop:dependent}
+Let $\pi$ be any joint distribution on $\{\mathrm{dear},\mathrm{cheap}\}^I$
+($\sum_\omega\pi(\omega)=1$) under which grade $g$ has a fair marginal,
+$\sum_{\omega_g=\mathrm{dear}}\pi(\omega)=\tfrac12$, and let
+$p=\sum_{\forall j,\,\omega_j=\mathrm{dear}}\pi(\omega)$ be the all-dear probability. Then for
+every $\delta\in\R$:
+\[
+\E_\pi[\varepsilon_{\mathrm{ctd}}]=-\delta+2\delta p,\quad
+\E_\pi[\varepsilon_{\mathrm{ctd}}\mid\omega_g=\mathrm{dear}]-\E_\pi[\varepsilon_{\mathrm{ctd}}]
+=\E_\pi[\varepsilon_{\mathrm{ctd}}]-\E_\pi[\varepsilon_{\mathrm{ctd}}\mid\omega_g=\mathrm{cheap}]
+=2\delta p,
+\]
+and $\E_\pi[\varepsilon_g-\varepsilon_{\mathrm{ctd}}]=\delta-2\delta p$.
+\end{proposition}
+
+\begin{proof}
+Since $\{\forall j,\,\omega_j=\mathrm{dear}\}\subseteq\{\omega_g=\mathrm{dear}\}$ and grade
+$g$ has marginal $\tfrac12$ on each label, conditional on $\omega_g=\mathrm{dear}$ the
+all-dear probability is $p/(1/2)=2p$ (mean $-\delta+4\delta p$), and conditional on
+$\omega_g=\mathrm{cheap}$ it is $0$ (mean $-\delta$). Meanwhile $\E_\pi[\varepsilon_g]=0$, so
+$\E_\pi[\varepsilon_g-\varepsilon_{\mathrm{ctd}}]=\delta-2\delta p$.
+\end{proof}
+
+For example, with two positively correlated grades having joint probabilities
+$(\tfrac38,\tfrac18,\tfrac18,\tfrac38)$ on
+$(\mathrm{dear}\text{-}\mathrm{dear},\mathrm{dear}\text{-}\mathrm{cheap},\mathrm{cheap}\text{-}\mathrm{dear},\mathrm{cheap}\text{-}\mathrm{cheap})$,
+$p=\tfrac38\ne\tfrac14$, yet the directional edge $\tfrac34\delta$ and expected basis
+$\tfrac14\delta$ still sum to $\delta$.
+
+\subsection{Exact pooling thresholds and exclusion-tail reversals}
+
+Return to independent fair labels ($\delta_n=2\delta/2^n$, basis $\delta-\delta_n$) and pool
+$n\ge 1$ grades into a single CTD-settled contract traded by hedger mass $n\lambda$ and
+informed mass $n\nu$ (so the informed share remains $\alpha=\nu/(\nu+\lambda)$). A hedger with
+basis aversion $\rho$ values trade in the pooled contract at net benefit
+$b-\rho(\delta-\delta_n)$. We distinguish the \emph{pooled cost bound} $T_n(\kappa)$ from the
+\emph{exact pooled gross-benefit threshold} $L_n(\kappa)$:
+\begin{align*}
+T_n(\kappa)&\;=\;\alpha\,\delta_n+\kappa+\rho\,(\delta-\delta_n),\\
+L_n(\kappa)&\;=\;\rho\,(\delta-\delta_n)+\bfl(\alpha,\delta_n,\kappa)
+\;=\;\rho\,(\delta-\delta_n)+\min\{\alpha\delta_n+\kappa,\,\max\{\delta_n,\kappa\}\}.
+\end{align*}
+
+\begin{proposition}[Pooled-market liquidity thresholds]\label{prop:poolliq}
+Let $n\ge 1$, $\lambda,\nu,\delta>0$ and $\kappa\ge 0$.
+\begin{enumerate}[label=(\alph*),itemsep=1pt]
+\item If $T_n(\kappa)\le b$, the pooled market is liquid; if moreover
+$\kappa\le(1-\alpha)\delta_n$, the pooled market is liquid if and only if $T_n(\kappa)\le b$.
+\item Without restriction on $\kappa$, the pooled market is liquid if and only if
+$L_n(\kappa)\le b$. Moreover $L_n(\kappa)\le T_n(\kappa)$, with
+$L_n(\kappa)=T_n(\kappa)$ if and only if $\kappa\le(1-\alpha)\delta_n$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Apply Theorem~\ref{thm:liquid} to the pooled market with edge $\delta_n>0$ and net benefit
+$b-\rho(\delta-\delta_n)$: liquidity holds if and only if
+$b-\rho(\delta-\delta_n)\ge\bfl(\alpha,\delta_n,\kappa)$, which is $L_n(\kappa)\le b$. Since
+$\bfl(\alpha,\delta_n,\kappa)\le\alpha\delta_n+\kappa$, $L_n(\kappa)\le T_n(\kappa)$, with
+equality if and only if $\alpha\delta_n+\kappa\le\max\{\delta_n,\kappa\}$; because
+$\alpha\delta_n>0$, the latter reduces to $\alpha\delta_n+\kappa\le\delta_n$, i.e.\
+$\kappa\le(1-\alpha)\delta_n$.
+\end{proof}
+
+Note the distinction at boundary equality $\kappa=(1-\alpha)\delta_n$: the weak inequality
+$\kappa\le(1-\alpha)\delta_n$ characterizes when the two threshold formulas coincide
+($L_n(\kappa)=T_n(\kappa)$), whereas a solvent quote serving \emph{both} groups requires the
+strict inequality $\kappa<(1-\alpha)\delta_n$ together with $T_n(\kappa)\le b$
+(Theorem~\ref{thm:floor}(b)). For example, at $\lambda=\nu=1$ ($\alpha=\tfrac12$), $\delta=4$,
+$n=2$, $\rho=0$ and $\kappa=1=(1-\alpha)\delta_2$, we have $L_2(1)=T_2(1)=2=\delta_2$, yet at
+$b=2$ every quote $h<2$ loses money and $h=2$ serves hedgers alone.
+
+\begin{theorem}[Standardization pooling]\label{thm:pooling}
+\begin{enumerate}[label=(\alph*),itemsep=1pt]
+\item \emph{Cost-bound algebra:} For all real $\alpha,\rho,\delta,\kappa_f,\kappa_p$ and
+$n\in\N$,
+$T_n(\kappa_p)<\alpha\delta+\kappa_f\iff (\rho-\alpha)(\delta-\delta_n)<\kappa_f-\kappa_p$.
+\item \emph{Exact transition and interval existence:} Let $n\ge 1$, $\lambda,\nu,\delta>0$ and
+$\kappa_f,\kappa_p\ge 0$. At a given hedging benefit $b\in\R$, the fragmented single-grade
+market is frozen while the pooled CTD-settled market is liquid if and only if
+\[
+L_n(\kappa_p)\;\le\;b\;<\;\bfl(\alpha,\delta,\kappa_f).
+\]
+Consequently, a benefit level $b$ at which pooling moves the market from frozen to liquid
+exists if and only if $L_n(\kappa_p)<\bfl(\alpha,\delta,\kappa_f)$.
+\item \emph{Sufficient threshold-equality regime:} Under the hypotheses of~(b), if the
+threshold-equality bounds $\kappa_p\le(1-\alpha)\delta_n$ and $\kappa_f\le(1-\alpha)\delta$
+hold, then such a benefit level exists if and only if
+$(\rho-\alpha)(\delta-\delta_n)<\kappa_f-\kappa_p$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(a) Substitute $\delta_n=\delta-(\delta-\delta_n)$ into $T_n(\kappa_p)$. (b) Combine
+Theorem~\ref{thm:liquid} (fragmented market frozen iff $b<\bfl(\alpha,\delta,\kappa_f)$) with
+Proposition~\ref{prop:poolliq}(b) (pooled market liquid iff $L_n(\kappa_p)\le b$); the
+half-open interval $[L_n(\kappa_p),\bfl(\alpha,\delta,\kappa_f))$ is non-empty if and only if
+$L_n(\kappa_p)<\bfl(\alpha,\delta,\kappa_f)$ (witnessed by $b=L_n(\kappa_p)$). (c) Under the
+two threshold-equality bounds, $L_n(\kappa_p)=T_n(\kappa_p)$ and
+$\bfl(\alpha,\delta,\kappa_f)=\alpha\delta+\kappa_f$, so~(b) reduces to~(a).
+\end{proof}
+
+Theorem~\ref{thm:pooling} separates three distinct questions: (i)~the algebraic cost
+comparison $T_n(\kappa_p)<\alpha\delta+\kappa_f$, (ii)~existence of a non-empty transition
+interval $[L_n(\kappa_p),\bfl(\alpha,\delta,\kappa_f))$, and (iii)~actual transition at a
+fixed $b$, which requires $b$ to belong to that interval. The weak bounds in~(c) are
+\emph{sufficient}---not necessary---for reducing~(ii) to~(i). When
+$\kappa_f>(1-\alpha)\delta$,~(i) can hold while the transition interval is empty: for
+$\lambda=\nu=1$ ($\alpha=\tfrac12$), $\delta=4$, $n=2$, $\rho=1$, $\kappa_p=1$ and
+$\kappa_f=3$, $T_2(1)=4<5=\alpha\delta+\kappa_f$ yet
+$\bfl(\tfrac12,4,3)=4=L_2(1)$ because the fragmented market admits exclusion at $h=4$.
+Conversely, both~(i) and~(ii) can hold via exclusion when both weak bounds in~(c) fail:
+keeping $\lambda=\nu=1$, $\delta=4$, $n=2$, $\kappa_f=3$ and setting $\rho=\tfrac14$ and
+$\kappa_p=2$ gives $T_2(2)=\tfrac72<5$ and transition interval $[\tfrac52,4)$, so $b=\tfrac52$
+transitions via a hedger-only quote.
+
+\begin{theorem}[Cost-bound monotonicity and zero-inventory exactness]\label{thm:poolmono}
+Let $\delta>0$.
+\begin{enumerate}[label=(\alph*),itemsep=1pt]
+\item For every $n\in\N$: $T_{n+1}(\kappa)<T_n(\kappa)\iff\rho<\alpha$, and
+$T_n(\kappa)<T_{n+1}(\kappa)\iff\alpha<\rho$.
+\item If $\rho<\alpha$, then $T_n(\kappa)\le b$ holds for some $n\ge 1$ if and only if
+$b>\rho\delta+\kappa$.
+\item When $\kappa=0$ and $\lambda,\nu>0$: for every $n\ge 1$ the pooled market is liquid if
+and only if $T_n(0)\le b$; if $\rho<\alpha$, some $n\ge 1$ makes the pooled market liquid if
+and only if $b>\rho\delta$; and if $\rho\le\alpha$, liquidity at $n\ge 1$ implies liquidity at
+$n+1$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+$T_n(\kappa)=\rho\delta+\kappa+(\alpha-\rho)\delta_n$ gives $T_n(\kappa)-T_{n+1}(\kappa)=(\alpha-\rho)\delta/2^n$,
+proving~(a), and geometric decay $\delta_n=2\delta/2^n\downarrow 0$ with $\delta_n>0$ proves~(b).
+At $\kappa=0$, $0\le(1-\alpha)\delta_n$ holds for every $n\ge 1$, so
+Proposition~\ref{prop:poolliq}(a) equates liquidity with $T_n(0)\le b$, giving~(c).
+\end{proof}
+
+Parts~(a) and~(b) describe the cost bound $T_n(\kappa)$, and part~(c) shows they govern
+actual liquidity when $\kappa=0$. For any fixed $\kappa>0$, however, $\delta_n\to 0$
+eventually violates $\kappa\le(1-\alpha)\delta_n$ and pushes the exact threshold
+$L_n(\kappa)$ into an exclusion tail with qualitatively different comparative statics.
+
+\begin{proposition}[Exclusion tail and reversals for positive inventory cost]\label{prop:tail}
+\begin{enumerate}[label=(\alph*),itemsep=1pt]
+\item Let $\alpha\ge 0$, $\delta>0$ and $\rho>0$. Whenever $\delta_n\le\kappa$,
+$L_n(\kappa)=\rho(\delta-\delta_n)+\kappa$, $L_n(\kappa)<L_{n+1}(\kappa)$,
+$L_{n+1}(\kappa)<\rho\delta+\kappa$, and $L_n(\kappa)<L_m(\kappa)$ for every $m>n$.
+\item Explicit witnesses with $\lambda=\nu=1$ ($\alpha=\tfrac12$) and $\delta=4$:
+(i)~for $\rho=\tfrac14<\alpha$, $\kappa=1$ and $b=\tfrac74<\rho\delta+\kappa=2$, the market is
+frozen at $n=1$, liquid at $n=3$ ($L_3(1)=\tfrac74$, via hedger-only quote $h=1$), and frozen
+again at $n=4$ ($L_4(1)=\tfrac{15}{8}$);
+(ii)~for $\rho=\tfrac35>\alpha$, $\kappa=2$ and $b=\tfrac{16}{5}$, the market is frozen at
+$n=1$ ($L_1(2)=4$) and liquid at $n=2$ ($L_2(2)=\tfrac{16}{5}$);
+(iii)~for $\rho=\tfrac25<\alpha$, $\kappa=\tfrac74$ and $b=\tfrac{14}{5}$, $n^\ast=3$ is the
+first size satisfying $\delta_n\le\kappa$ ($\delta_2=2>\tfrac74$, $\delta_3=1\le\tfrac74$),
+yet the market is liquid at $n=2$ ($L_2(\tfrac74)=\tfrac{14}{5}$, hedger-only quote $h=2$) and
+already freezes on the step into $n=3$ ($L_3(\tfrac74)=\tfrac{59}{20}>b$ despite $T_3<T_2$).
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(a) When $0<\delta_k\le\kappa$, $\max\{\delta_k,\kappa\}=\kappa\le\alpha\delta_k+\kappa$, so
+$\bfl(\alpha,\delta_k,\kappa)=\kappa$, $L_k(\kappa)=\rho(\delta-\delta_k)+\kappa$ and
+$\delta_{k+1}=\delta_k/2\le\kappa$; because $\rho>0$ and $0<\delta_{k+1}<\delta_k$,
+$L_k(\kappa)<L_{k+1}(\kappa)<\rho\delta+\kappa$, and induction over $m>n$ gives
+$L_n(\kappa)<L_m(\kappa)$. (b) Direct evaluation of $L_n(\kappa)$ via
+Proposition~\ref{prop:poolliq}(b).
+\end{proof}
+
+For $\kappa>0$ and $\rho>0$, $\rho\delta+\kappa$ is approached strictly from \emph{below} in
+the exclusion tail and is not a lower bound on actual liquidity (at $\rho=0$, the tail is flat
+at $L_n(\kappa)=\kappa$). Crucially, Proposition~\ref{prop:tail}(a) controls steps
+\emph{starting} inside the tail ($\delta_n\le\kappa$): let
+$n^\ast=\min\{n\ge 1:\delta_n\le\kappa\}$. Because $L_{n^\ast}(\kappa)<L_m(\kappa)$ for every
+$m>n^\ast$ when $\rho>0$, minimizing the exact liquidity threshold $L_n(\kappa)$ over all
+$n\ge 1$ reduces to the finite set $\{1,\dots,n^\ast\}$, and part~(b)(iii) shows that the
+minimizer can strictly precede $n^\ast$ because stepping from $\delta_{n^\ast-1}>\kappa$ into
+$n^\ast$ can add more basis cost than spread relief.
+
+\section{The conditional compute-liquidity frontier}\label{sec:synth}
+
+At a given contract price, clearinghouse safety, delivery incentives and secondary-market
+liquidity interact through a single instrument: the per-contract margin $M$. Let $\varphi>0$
+be the funding cost per unit of margin, reducing a hedger's gross benefit from $b$ to
+$b-\varphi M$. Consolidating each member's prefunded posting into margin $M$ (setting separate
+member guaranty-fund contributions to $g=0$) while retaining clearinghouse skin-in-the-game
+$k\ge 0$ and a Cover-$d$ standard ($1\le d\le N$), a \emph{market} is a parameter vector
+\[
+\mu\;=\;(\sigma,w,\beta,k,d,\vhi,F,V,\eta,\lambda,\nu,\delta,\kappa,b,\rho,\varphi,n)
+\]
+operated over a finite, non-empty set $I$ of $N=|I|\ge 1$ supplier-members. The market $\mu$
+is \emph{regular} if $w\beta<1$, $\eta\ge 0$, $\lambda,\nu,\delta,\varphi>0$, $\kappa\ge 0$,
+$n\ge 1$, $k\ge 0$ and $d\ge 1$ (with no small-inventory-cost restriction on $\kappa$).
+
+Notice what $\mu$ takes as exogenous inputs: the contract price $F$, the stress price move
+$\sigma$, and the cap $\vhi$ on the pre-default base spot $S_0$. Definition~\ref{def:supports}
+tests three clearing-and-trading conditions at those supplied parameters; consistency of $F$
+with an arbitrage-free spot distribution on $[\vlo,\vhi]$ and calibration of conversion
+factors are separate requirements addressed in Propositions~\ref{prop:synth}
+and~\ref{prop:joint}.
+
+\begin{definition}\label{def:supports}
+For a member set $I$ of size $N\ge 1$, a margin $M\in\R$ \emph{supports} $\mu$ if:
+(i)~for every default set $D\subseteq I$ with $|D|\le d$, the aggregate close-out residual
+after wrong-way-impaired margin is absorbed by clearinghouse capital,
+$\sum_{i\in D}\pos{\sigma-M(1-w\beta)}\le k$ (so no loss reaches survivor guaranty resources
+or an unfunded shortfall);
+(ii)~at every base spot price $S_0\le\vhi$, delivering is strictly dominant in pure strategies
+for every supplier $i\in I$ when the default penalty is $\Pi=M+V$ (allowing the post-impact
+replacement price $S_0+\eta\,j(\sigma,i)$ to exceed $\vhi$); and
+(iii)~the pooled CTD-settled contract of $n$ grades is liquid at net hedging benefit
+$(b-\varphi M)-\rho(\delta-\delta_n)$.
+\end{definition}
+
+Define the Cover-$d$ coverage requirement, the run-proof requirement and the exact margin cap
+\[
+M_{\mathrm{cov}}=\frac{\sigma-k/d}{1-w\beta},\qquad
+M_{\mathrm{run}}(N)=\vhi-F-V+\eta\,(N-1),\qquad
+M_{\mathrm{cap}}=\frac{b-L_n(\kappa)}{\varphi}.
+\]
+
+\begin{theorem}[Conditional feasible margin interval]\label{thm:interval}
+Let $\mu$ be regular with $1\le d\le N$. For every $M\in\R$:
+condition~(i) of Definition~\ref{def:supports} holds if and only if $M_{\mathrm{cov}}\le M$;
+condition~(ii) holds if and only if $M_{\mathrm{run}}(N)<M$; and condition~(iii) holds if and
+only if $M\le M_{\mathrm{cap}}$. Hence $M$ supports $\mu$ if and only if
+\[
+M_{\mathrm{cov}}\le M,\qquad M_{\mathrm{run}}(N)<M,\qquad M\le M_{\mathrm{cap}} .
+\]
+\end{theorem}
+
+\begin{proof}
+Condition~(i) is Theorem~\ref{thm:coverd}(a) with $e=\sigma$, impaired margin $M(1-w\beta)$,
+$g=0$ and $1-w\beta>0$. Condition~(ii) applies Theorem~\ref{thm:runproof} across all
+$S_0\le\vhi$, binding at $S_0=\vhi$. Condition~(iii) is Proposition~\ref{prop:poolliq}(b) at
+gross benefit $b-\varphi M$ with $\varphi>0$.
+\end{proof}
+
+\begin{theorem}[Conditional compute-liquidity frontier and trilemma]\label{thm:frontier}
+Let $\mu$ be regular with $1\le d\le N$. At the supplied contract price $F$, a margin $M$
+supporting $\mu$ exists if and only if
+\[
+M_{\mathrm{cov}}\le M_{\mathrm{cap}}\qquad\text{and}\qquad M_{\mathrm{run}}(N)<M_{\mathrm{cap}} ,
+\]
+equivalently,
+\[
+b\;\ge\;L_n(\kappa)+\varphi\,\frac{\sigma-k/d}{1-w\beta}
+\qquad\text{and}\qquad
+b\;>\;L_n(\kappa)+\varphi\,\bigl(\vhi-F-V+\eta\,(N-1)\bigr).
+\]
+When this conjunction fails, every margin $M\in\R$ fails in at least one of three ways: some
+default set $D\subseteq I$ with $|D|\le d$ leaves a residual strictly exceeding CCP capital
+($\sum_{i\in D}\pos{\sigma-M(1-w\beta)}>k$, tapping survivor guaranty funds whenever $G>0$ or
+creating an unfunded shortfall if $G=0$), or universal default is a pure-strategy Nash
+equilibrium of the delivery game at base spot $\vhi$, or the pooled secondary market is
+frozen.
+\end{theorem}
+
+\begin{proof}
+By Theorem~\ref{thm:interval} the supporting margins form
+$[M_{\mathrm{cov}},M_{\mathrm{cap}}]\cap(M_{\mathrm{run}}(N),M_{\mathrm{cap}}]$, which is
+non-empty if and only if $M_{\mathrm{cov}}\le M_{\mathrm{cap}}$ and
+$M_{\mathrm{run}}(N)<M_{\mathrm{cap}}$ (witnessed by $M=M_{\mathrm{cap}}$). Notice the
+distinct boundary conventions: coverage and liquidity allow equality, whereas strict dominance
+requires a strict inequality. When the frontier fails, for any $M\in\R$: if
+$M<M_{\mathrm{cov}}$ then~(i) fails, yielding $|D|\le d$ with residual $>k$; if
+$M_{\mathrm{cov}}\le M\le M_{\mathrm{run}}(N)$ then $M+V\le\vhi+\eta(N-1)-F$, so universal
+default at $S_0=\vhi$ is Nash by Theorem~\ref{thm:game}(b); otherwise $M>M_{\mathrm{cap}}$
+and~(iii) fails.
+\end{proof}
+
+\begin{proposition}[Sharpness of the frontier]\label{prop:witness}
+Consider the two-member market ($N=2$) with Cover-$2$ protection ($d=2$), CCP capital $k=1$,
+stress shock $\sigma=\tfrac72$, $w=\beta=\tfrac12$, $\vhi=10$, $F=6$, $V=1$, $\eta=\tfrac12$,
+$\lambda=3$, $\nu=1$, $\delta=4$, $\kappa=\tfrac12$, $\rho=\tfrac18$, $\varphi=\tfrac1{10}$
+and $n=2$. At $b=\tfrac{33}{20}$ the unique supporting margin is $M=4$. For every
+$\varepsilon>0$, the market with $b=\tfrac{33}{20}-\varepsilon$ admits no supporting margin.
+\end{proposition}
+
+\begin{proof}
+Here $\alpha=\tfrac14$, $\delta_2=2$ and $\kappa=\tfrac12\le(1-\tfrac14)\cdot 2=\tfrac32$, so
+$L_2(\tfrac12)=T_2(\tfrac12)=\tfrac12+\tfrac12+\tfrac14=\tfrac54$. Next,
+$M_{\mathrm{cov}}=(\tfrac72-1/2)/(1-\tfrac14)=4$,
+$M_{\mathrm{run}}(2)=10-6-1+\tfrac12=\tfrac72$, and $M_{\mathrm{cap}}=10(b-\tfrac54)$. At
+$b=\tfrac{33}{20}$, $M_{\mathrm{cap}}=4=M_{\mathrm{cov}}>M_{\mathrm{run}}(2)$, forcing $M=4$;
+at $b=\tfrac{33}{20}-\varepsilon$, $M_{\mathrm{cap}}=4-10\varepsilon<M_{\mathrm{cov}}$.
+\end{proof}
+
+\begin{proposition}[Pooling preserves supporting margins and expands the frontier]\label{prop:expand}
+Let $\mu$ be regular with $1\le d\le N$, $\rho\le\alpha$, and the threshold-equality bound
+$\kappa\le(1-\alpha)\delta_n$ at the current basket size $n$. Then every margin $M\in\R$ that
+supports $\mu$ at basket size $n$ also supports the market obtained by replacing $n$ with
+$n+1$; in particular, if $\mu$ satisfies the frontier inequalities of
+Theorem~\ref{thm:frontier}, the enlarged market admits a supporting margin.
+\end{proposition}
+
+\begin{proof}
+Let $M$ support $\mu$. Conditions~(i) and~(ii) do not depend on $n$. Under
+$\kappa\le(1-\alpha)\delta_n$, Proposition~\ref{prop:poolliq}(b) and
+Theorem~\ref{thm:poolmono}(a) give
+$L_{n+1}(\kappa)\le T_{n+1}(\kappa)\le T_n(\kappa)=L_n(\kappa)\le b-\varphi M$, so $M$
+supports $n+1$ as well; applying Theorem~\ref{thm:frontier} gives the existence corollary.
+(Without $\kappa\le(1-\alpha)\delta_n$, Proposition~\ref{prop:tail} shows that adding a grade
+can raise $L_n(\kappa)$ and violate the frontier.)
+\end{proof}
+
+\begin{proposition}[Calibrated-corridor synthesis]\label{prop:synth}
+Let $c_i=\theta_i>0$, $f_i=0$ and $p_i(\omega)=\theta_i s(\omega)$ with
+$s(\omega)\in[\vlo,\vhi]$ on a finite state space $\Omega$. Then in every state $\omega$ every
+grade is CTD, every delivery mix costs $s(\omega)$, and under any pricing measure $\pi$ on
+$\Omega$ the expected CIU price satisfies $\vlo\le\E_\pi[s]\le\vhi$.
+\end{proposition}
+
+\begin{proof}
+$d_i(\omega)=\theta_i s(\omega)/\theta_i=s(\omega)$ for every grade $i$, so all grades tie and
+any mix costs $s(\omega)$; the expectation bound is Theorem~\ref{thm:forward}(a).
+\end{proof}
+
+Because Theorem~\ref{thm:frontier} takes $F,\sigma,\vhi$ and the secondary-market parameters
+as exogenous inputs, a common-shock economy $p_i(\omega)=\theta_i s(\omega)$ cannot by itself
+serve as a unified four-block witness for an independent-label market such as
+Proposition~\ref{prop:witness}: if two grades move in lockstep across $\{2,10\}$ with equal
+weights, realized basis is identically $0$ and the all-dear probability is $\tfrac12$, so by
+Proposition~\ref{prop:dependent} the insider edge is $4$ rather than $2$ and the secondary
+market freezes at $M=4$. Modeling the $n=2$ calibrated grades on their four equiprobable
+idiosyncratic label states resolves this completely and derives CTD pricing, forward
+no-arbitrage, maximum stress move, diluted edge, expected basis and tight frontier support
+from one consistent basket.
+
+\begin{proposition}[Unified four-block witness on a two-grade, four-state economy]\label{prop:joint}
+Let the deliverable basket be $I=\{0,1\}$ ($|I|=n=2$) with positive throughputs $\theta_i>0$,
+calibrated conversion factors $c_i=\theta_i$ and zero friction $f_i=0$. On the four-state
+label space $\Omega=\{\mathrm{dear},\mathrm{cheap}\}^I$ with uniform measure
+$\pi(\omega)=\tfrac14$ and grade spot rental prices
+$p_i(\omega)=\theta_i\bigl(8+\varepsilon_i(\omega)\bigr)$ where $\delta=4$
+($\varepsilon_i(\omega)=\pm 4$), let $d_i(\omega)=p_i(\omega)/\theta_i$ be grade $i$'s per-CIU
+delivery cost and $S(\omega)=\min_{i\in I}d_i(\omega)$ the basket's CTD settlement cost. Consider
+the two-member market $\mu^\star$ ($N=2$) with $d=2$, $k=3$, $\sigma=6$, $w=\beta=\tfrac12$,
+$\vhi=12$, $F=6$, $V=1$, $\eta=\tfrac12$, $\lambda=3$, $\nu=1$, $\delta=4$,
+$\kappa=\tfrac12$, $b=\tfrac{37}{20}$, $\rho=\tfrac18$, $\varphi=\tfrac1{10}$ and $n=2$. Then
+simultaneously:
+\begin{enumerate}[label=(\alph*),itemsep=1pt]
+\item $|I|=n=2$, $d_i(\omega)=8+\varepsilon_i(\omega)$,
+$S(\omega)=8+\varepsilon_{\mathrm{ctd}}(\omega)$, no delivery mix costs less than $S(\omega)$,
+and $0\le d_i(\omega)-S(\omega)\le 2\delta=8$ in every state $\omega$;
+\item $\pi$ is a pricing measure, $4\le S(\omega)\le 12=\vhi$ for all $\omega$ with both
+endpoints $4$ and $12$ attained on $\Omega$, $\E_\pi[S]=6=F$, $F=6$ admits no forward
+arbitrage on $\Omega$, and $|S(\omega)-F|\le 6=\sigma$ in every state;
+\item computed from the same modeled costs $d_i$ and $S$ under $\pi$, for each grade $g\in I$
+both conditional insider edges equal
+$\E_\pi[S\mid\omega_g=\mathrm{dear}]-\E_\pi[S]=\E_\pi[S]-\E_\pi[S\mid\omega_g=\mathrm{cheap}]=2=\delta_2$,
+and expected basis equals $\E_\pi[d_g-S]=2=\delta-\delta_2$; and
+\item $M=6$ is the unique margin supporting $\mu^\star$ (with $M_{\mathrm{cov}}=6$,
+$M_{\mathrm{run}}(2)=\tfrac{11}{2}$, $M_{\mathrm{cap}}=6$, and solvent joint quote $h=1<\delta_2$).
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Since $\theta_i>0$, $d_i(\omega)=8+\varepsilon_i(\omega)\in\{4,12\}$, so Lemma~\ref{lem:count}
+gives $S(\omega)=8+\varepsilon_{\mathrm{ctd}}(\omega)$, which equals $12$ on
+$(\mathrm{dear},\mathrm{dear})$ and $4$ on the other three states; Theorem~\ref{thm:ctd} gives
+the mix bound. Under $\pi(\omega)=\tfrac14$, $\E_\pi[S]=\tfrac14\cdot 12+\tfrac34\cdot 4=6=F$,
+Theorem~\ref{thm:forward}(b) certifies no forward arbitrage on $[4,12]$, and
+$|S(\omega)-6|\in\{2,6\}\le\sigma$. Because $\pi$ is uniform on $\{\mathrm{dear},\mathrm{cheap}\}^2$,
+Theorem~\ref{thm:dilution} and Proposition~\ref{prop:ebasis} yield directional edges
+$\delta_2=2$ and expected basis $2$ directly for $S=8+\varepsilon_{\mathrm{ctd}}$ and
+$d_g-S=\varepsilon_g-\varepsilon_{\mathrm{ctd}}$. Finally, for $\mu^\star$,
+$L_2(\tfrac12)=\tfrac54$, $M_{\mathrm{cov}}=(6-\tfrac32)/(1-\tfrac14)=6$,
+$M_{\mathrm{run}}(2)=12-6-1+\tfrac12=\tfrac{11}{2}$ and
+$M_{\mathrm{cap}}=10(\tfrac{37}{20}-\tfrac54)=6$, so Theorem~\ref{thm:interval} forces $M=6$.
+\end{proof}
+
+\section{Comparative statics and design implications}\label{sec:implications}
+
+The remarks below summarize design implications and comparative statics of the closed-form
+thresholds derived in Sections~\ref{sec:fung}--\ref{sec:synth}; to distinguish formal theorems
+from economic interpretation, Table~\ref{tab:trace} lists the exact Lean declarations.
+
+\paragraph{Conversion factors.} Set conversion factors proportional to measured throughput
+and equalize delivery frictions by contract (Theorem~\ref{thm:calib}); do not attempt to
+compensate a grade-specific friction with a conversion factor, because that equalizes delivery
+costs at a single reference price and flips the CTD on either side
+(Proposition~\ref{prop:switch}). Residual miscalibration is most damaging when compute is
+scarce, since the distortion scales as $s(r_j-r_k)$ (Proposition~\ref{prop:gresham}).
+
+\paragraph{Reading the forward curve.} Without storage, cash-and-carry imposes no upper bound
+ linking forward to spot, and deep backwardation down to $\vlo/\vhi$ violates no storage
+relation (Propositions~\ref{prop:carry} and~\ref{prop:back}). The forward premium over
+marginal cost is a capacity call whose sensitivity to capacity expansion is bracketed by
+scarcity probabilities (Theorem~\ref{thm:capcall}), and forward-settled options on a bounded
+corridor obey linear chord bounds (Theorem~\ref{thm:call}, Corollary~\ref{cor:put}).
+
+\paragraph{Margin and collateral.} Three requirements compete on the margin interval:
+Cover-$d$ stress coverage net of CCP capital $(\sigma-k/d)/(1-w\beta)$
+(Theorems~\ref{thm:coverd}(a) and~\ref{thm:wrongway}(a)), the limited-liability unilateral
+incentive bound $\vhi-F-V$ (Theorem~\ref{thm:ic}), and the cascade increment requiring strict
+excess over $\vhi-F-V+\eta(N-1)$ (Theorem~\ref{thm:runproof}). In a regular market, the
+frontier slack $M_{\mathrm{cap}}-\max\{M_{\mathrm{cov}},M_{\mathrm{run}}(N)\}$ is weakly
+decreasing in $\sigma$, $d$, $\vhi$, $\eta$, $N$ and $\kappa$ (only weakly in $\kappa$ because
+$L_n(\kappa)$ has a flat segment on $((1-\alpha)\delta_n,\delta_n)$ where exclusion pins the
+quote at $\delta_n$), weakly decreasing in $w$ and $\beta$ whenever $\sigma\ge k/d$ and
+$w,\beta\ge 0$, weakly increasing in $F$, $V$ and $k$, and strictly increasing in $b$;
+moreover $M_{\mathrm{cap}}$ strictly decreases in $\varphi$ whenever $b>L_n(\kappa)$. Haircuts
+$\xi\ge\beta$ neutralize wrong-way risk (Proposition~\ref{prop:haircut}), and keeping a
+positive cash share $1-w>0$ prevents total collateral wipeout from rendering stress exposures
+uncoverable (Theorem~\ref{thm:wrongway}(b)).
+
+\paragraph{How much to standardize.} Comparing the informed share $\alpha$ with basis aversion
+$\rho$ governs basket breadth \emph{within the threshold-equality regime}
+$\kappa\le(1-\alpha)\delta_n$ (a solvent joint quote exists exactly when
+$\kappa<(1-\alpha)\delta_n$ and $T_n(\kappa)\le b$, or $T_n(\kappa)\le b-\varphi M$ after
+margin funding; at $\kappa=0$ threshold equality and the strict inventory bound hold at every
+size, Theorem~\ref{thm:poolmono}(c), so joint participation still requires $T_n(0)\le b$, or
+$T_n(0)\le b-\varphi M$ after margin funding): there, $\rho\le\alpha$ means adding a grade
+preserves every supporting margin and weakly expands the frontier
+(Proposition~\ref{prop:expand}). With
+positive inventory cost $\kappa>0$ and $\rho>0$, however, widening the basket eventually
+reaches $n^\ast=\min\{n\ge 1:\delta_n\le\kappa\}$, from which point onward every additional
+grade strictly raises $L_n(\kappa)$ ($L_{n^\ast}(\kappa)<L_m(\kappa)$ for all $m>n^\ast$,
+Proposition~\ref{prop:tail}(a); at $\rho=0$ the tail is flat at $\kappa$). When the design
+objective is to minimize the exact liquidity threshold $L_n(\kappa)$ (equivalently maximize
+$M_{\mathrm{cap}}$) for $\kappa>0$ and $\rho>0$, an optimal breadth always lies in the finite
+set $\{1,\dots,n^\ast\}$---and can strictly precede $n^\ast$, because even stepping into
+$n^\ast$ can freeze a liquid market (Proposition~\ref{prop:tail}(b)(iii)). Conversely, pooling
+can enable exclusion trading even when $\rho>\alpha$. Concentrating order flow so that the
+conditional per-period offsetting-order arrival probability $a$ rises (with other
+microstructure parameters fixed) weakly shortens the pre-expiry frozen window
+(Proposition~\ref{prop:window}).
+
+\section{Limitations}\label{sec:limits}
+
+The results are exact within a stylized model whose boundaries should be kept explicit.
+(i)~Each block is static (one period, or geometric survival across discrete pre-expiry periods
+with fixed parameters), so dynamic margining, procyclical margin calls and forward-curve
+dynamics are not modeled.
+(ii)~The market maker is risk-neutral and competitive; inventory risk enters through expected
+perishability loss $\kappa$.
+(iii)~Grade shocks in Section~\ref{sec:mm} are binary and symmetric ($\pm\delta$). Although
+the one-for-one identity between lost informed edge ($2\delta p$ remaining, $\delta-2\delta p$
+removed) and expected basis ($\delta-2\delta p$) holds under arbitrary dependence among fair
+binary grade labels (Proposition~\ref{prop:dependent}), the geometric dilution rate $p=2^{-n}$
+used in the pooling formulas relies on independence across grades, and multi-point or
+asymmetric shock distributions would alter both edge and basis.
+(iv)~The Cover-$d$ thresholds assume symmetric members and exposures driven by a common stress
+shock, and Definition~\ref{def:supports} consolidates member prefunding into margin $M$
+($g=0$).
+(v)~The delivery game restricts attention to pure strategies over $N\ge 1$ suppliers and takes
+the contract price $F$ and linear replacement price impact $\eta$ as exogenous; the frontier
+of Theorem~\ref{thm:frontier} is conditional on $F,\sigma,\vhi$ rather than determining $F$
+endogenously in equilibrium.
+(vi)~Margin funding costs are linear and borne by hedgers.
+(vii)~Hardware quality is summarized by a scalar throughput $\theta_i$; workload-dependent
+performance acts as miscalibration or idiosyncratic basis (Proposition~\ref{prop:decomp}) and
+is not modeled as an endogenous workload-choice game.
+None of the formal statements depends on empirical estimation, and we make no quantitative
+forecast for live compute contracts.
+
+\section{Formalization and verification}\label{sec:formal}
+
+Universal proof of all formal results in this paper is provided by the Lean~4 formalization
+(toolchain \texttt{v4.33.1}) over Mathlib in the library \lean{LiquidComputeDerivatives}. The
+five modules---\lean{Fungibility.lean} (14 theorems), \lean{NonStorable.lean} (16),
+\lean{Clearing.lean} (14), \lean{MarketMaking.lean} (21) and \lean{Synthesis.lean} (6)---contain
+71 machine-checked theorems and compile with zero warnings. The audit script \lean{audit.py}
+scans every Lean file for forbidden tokens (unproved placeholders, custom axioms,
+compiler-trusted evaluation and extern/implementation escapes), compiles each module
+separately under \texttt{lake env lean}, and runs \texttt{\#print axioms} on all 71 theorems,
+verifying that every declaration depends only on \lean{propext}, \lean{Classical.choice} and
+\lean{Quot.sound}.
+
+As a companion regression check (not a substitute for formal proof), \lean{verify.py}
+evaluates seeded exact-rational (\lean{fractions.Fraction}) test instances associated with all
+71 Lean theorem names, using integer random draws throughout so that no floating-point value
+enters any draw, branch selection or payoff comparison. On each sampled or boundary/witness
+instance, finite discrete domains (small state spaces, default subsets, pure Boolean strategy
+profiles, $2^n$ grade-label states) are enumerated directly, while real- or $\N$-valued
+quantifiers (candidate quotes, margins, benefit levels, pre-expiry horizons up to 80 periods,
+basket sizes, and witness perturbations) are tested on finite grids containing the analytically
+critical points; several theorem sections also check comparative-statics assertions from
+Section~\ref{sec:implications} and counterexample regimes. Counting individual \lean{check}
+assertions, the reproduced run executes 29{,}176 checks across the 71 declarations (at least
+36 per declaration) with zero failures.
+
+Table~\ref{tab:trace} maps every numbered lemma, proposition, theorem and corollary of the
+paper to the exact Lean file and theorem identifier(s) that formalize it, covering all 71
+declarations in \lean{LiquidComputeDerivatives/}.
+
+{\small
+\begin{longtable}{@{}p{0.27\textwidth}p{0.25\textwidth}p{0.42\textwidth}@{}}
+\caption{Formalization traceability (all 71 Lean theorems).}\label{tab:trace}\\
+\toprule
+Paper result & Lean file & Lean theorem \\
+\midrule
+\endfirsthead
+\toprule
+Paper result & Lean file & Lean theorem \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Lemma~\ref{lem:exists} & \lean{Fungibility.lean} & \lean{exists_isCTD} \\
+Theorem~\ref{thm:ctd} & \lean{Fungibility.lean} & \lean{mixCost_ge_of_isCTD} \\
+ & \lean{Fungibility.lean} & \lean{mixCost_eq_iff_support_isCTD} \\
+Theorem~\ref{thm:expiry} & \lean{Fungibility.lean} & \lean{expiry_noArb_iff} \\
+Proposition~\ref{prop:basket} & \lean{Fungibility.lean} & \lean{ctdCost_anti} \\
+ & \lean{Fungibility.lean} & \lean{ctdCost_insert_lt_iff} \\
+ & \lean{Fungibility.lean} & \lean{deliveryOption_zero_iff} \\
+Theorem~\ref{thm:calib} & \lean{Fungibility.lean} & \lean{calibration_iff} \\
+Proposition~\ref{prop:gresham} & \lean{Fungibility.lean} & \lean{gresham_ctd} \\
+Proposition~\ref{prop:hedge} & \lean{Fungibility.lean} & \lean{exact_hedge_ratio_iff} \\
+Proposition~\ref{prop:switch} & \lean{Fungibility.lean} & \lean{ctd_switch_at_reference} \\
+Theorem~\ref{thm:basis} & \lean{Fungibility.lean} & \lean{basis_bound_calibrated} \\
+ & \lean{Fungibility.lean} & \lean{basis_bound_tight} \\
+Proposition~\ref{prop:decomp} & \lean{Fungibility.lean} & \lean{basis_decomposition_bound} \\
+\addlinespace[4pt]
+Proposition~\ref{prop:carry} & \lean{NonStorable.lean} & \lean{carry_bound_vacuous_iff} \\
+Theorem~\ref{thm:forward} & \lean{NonStorable.lean} & \lean{forward_corridor} \\
+ & \lean{NonStorable.lean} & \lean{forward_noArb_iff} \\
+ & \lean{NonStorable.lean} & \lean{forward_corridor_exact} \\
+Lemma~\ref{lem:super} & \lean{NonStorable.lean} & \lean{call_superhedge} \\
+Theorem~\ref{thm:call} & \lean{NonStorable.lean} & \lean{call_corridor} \\
+ & \lean{NonStorable.lean} & \lean{call_outside_corridor_arbitrage} \\
+ & \lean{NonStorable.lean} & \lean{call_corridor_attained} \\
+Corollary~\ref{cor:put} & \lean{NonStorable.lean} & \lean{put_corridor} \\
+Proposition~\ref{prop:spot} & \lean{NonStorable.lean} & \lean{spot_clearing_eq} \\
+Theorem~\ref{thm:capcall} & \lean{NonStorable.lean} & \lean{scarcity_premium_is_capacity_call} \\
+ & \lean{NonStorable.lean} & \lean{forward_capacity_sandwich} \\
+Proposition~\ref{prop:back} & \lean{NonStorable.lean} & \lean{scarcity_premium_le} \\
+ & \lean{NonStorable.lean} & \lean{backwardation_bound} \\
+Proposition~\ref{prop:parity} & \lean{NonStorable.lean} & \lean{physical_cash_parity_corridor} \\
+Proposition~\ref{prop:calendar} & \lean{NonStorable.lean} & \lean{calendar_decoupling} \\
+\addlinespace[4pt]
+Proposition~\ref{prop:waterfall} & \lean{Clearing.lean} & \lean{waterfall_conservation} \\
+ & \lean{Clearing.lean} & \lean{waterfall_seniority} \\
+Theorem~\ref{thm:zero} & \lean{Clearing.lean} & \lean{zero_contagion_all_iff} \\
+ & \lean{Clearing.lean} & \lean{defaulter_pays_iff} \\
+Theorem~\ref{thm:coverd} & \lean{Clearing.lean} & \lean{cover_d_zero_contagion_iff} \\
+ & \lean{Clearing.lean} & \lean{cover_d_solvency_iff} \\
+Proposition~\ref{prop:survivor} & \lean{Clearing.lean} & \lean{survivor_loss_le_contribution} \\
+Theorem~\ref{thm:wrongway} & \lean{Clearing.lean} & \lean{wrongway_margin_iff} \\
+ & \lean{Clearing.lean} & \lean{wrongway_spiral} \\
+Proposition~\ref{prop:haircut} & \lean{Clearing.lean} & \lean{haircut_neutral_iff} \\
+Theorem~\ref{thm:ic} & \lean{Clearing.lean} & \lean{ic_margin_sharp} \\
+Theorem~\ref{thm:game} & \lean{Clearing.lean} & \lean{delivery_game_equilibria} \\
+Theorem~\ref{thm:runproof} & \lean{Clearing.lean} & \lean{run_proof_iff} \\
+ & \lean{Clearing.lean} & \lean{run_proof_unique} \\
+\addlinespace[4pt]
+Proposition~\ref{prop:gm} & \lean{MarketMaking.lean} & \lean{glosten_milgrom_quotes} \\
+Theorem~\ref{thm:floor} & \lean{MarketMaking.lean} & \lean{spread_floor_iff} \\
+ & \lean{MarketMaking.lean} & \lean{joint_quote_iff} \\
+ & \lean{MarketMaking.lean} & \lean{spread_floor_mono} \\
+Theorem~\ref{thm:liquid} & \lean{MarketMaking.lean} & \lean{liquid_iff} \\
+ & \lean{MarketMaking.lean} & \lean{liquid_iff_floor} \\
+Proposition~\ref{prop:window} & \lean{MarketMaking.lean} & \lean{expiry_liquid_window} \\
+Lemma~\ref{lem:count} & \lean{MarketMaking.lean} & \lean{ctdShock_eq_inf} \\
+ & \lean{MarketMaking.lean} & \lean{card_coord_true} \\
+Theorem~\ref{thm:dilution} & \lean{MarketMaking.lean} & \lean{ctd_informed_edge} \\
+Proposition~\ref{prop:ebasis} & \lean{MarketMaking.lean} & \lean{ctd_expected_basis} \\
+Proposition~\ref{prop:dependent} & \lean{MarketMaking.lean} & \lean{ctd_edge_basis_dependent} \\
+Proposition~\ref{prop:poolliq} & \lean{MarketMaking.lean} & \lean{pooled_liquid_iff} \\
+ & \lean{MarketMaking.lean} & \lean{pooled_liquid_iff_exact} \\
+Theorem~\ref{thm:pooling} & \lean{MarketMaking.lean} & \lean{pooledCost_lt_fragmented_iff} \\
+ & \lean{MarketMaking.lean} & \lean{standardization_pooling} \\
+Theorem~\ref{thm:poolmono} & \lean{MarketMaking.lean} & \lean{pooling_monotone_iff} \\
+ & \lean{MarketMaking.lean} & \lean{pooling_eventually_liquid_iff} \\
+ & \lean{MarketMaking.lean} & \lean{pooling_zero_inventory_exact} \\
+Proposition~\ref{prop:tail} & \lean{MarketMaking.lean} & \lean{pooled_threshold_tail} \\
+ & \lean{MarketMaking.lean} & \lean{pooling_exclusion_witness} \\
+\addlinespace[4pt]
+Theorem~\ref{thm:interval} & \lean{Synthesis.lean} & \lean{design_margin_iff} \\
+Theorem~\ref{thm:frontier} & \lean{Synthesis.lean} & \lean{compute_liquidity_frontier} \\
+Proposition~\ref{prop:witness} & \lean{Synthesis.lean} & \lean{frontier_tight_witness} \\
+Proposition~\ref{prop:expand} & \lean{Synthesis.lean} & \lean{pooling_expands_frontier} \\
+Proposition~\ref{prop:synth} & \lean{Synthesis.lean} & \lean{calibrated_corridor_synthesis} \\
+Proposition~\ref{prop:joint} & \lean{Synthesis.lean} & \lean{joint_liquidity_witness} \\
+\end{longtable}
+}
+
+\paragraph{Correspondence of notation.} The Lean sources use concise local identifiers:
+the survival fraction $\vartheta$ in Proposition~\ref{prop:carry} is $\delta$; the corridor
+endpoints $\vlo,\vhi$ are \lean{m} and \lean{v}; the demand intercept and slope $A,B$ are
+\lean{a} and \lean{b}; delivery frictions $t_\ell,t_s$ are $\kappa\texttt{l}$ and
+$\kappa\texttt{s}$; the collateral haircut $\xi$, contractual penalty $z$ and total penalty
+$\Pi$ are $\eta$, \lean{pen} and \lean{P}; hedger and informed masses $\lambda,\nu$ are \lean{lam} and
+\lean{inf} with informed share \lean{advShare}; inventory cost $\kappa$ and pre-expiry cost
+$\kappa(\tau)$ are \lean{c} and \lean{perishCost}; the single-market exact floor $\bfl$,
+all-dear probability $p$, pooled edge $\delta_n$, expected basis $\delta-\delta_n$,
+pooled cost bound $T_n(\kappa)$ and exact pooled threshold $L_n(\kappa)$ are
+\lean{exactFloor}, \lean{allDearProb}, \lean{poolEdge}, \lean{poolBasis}, \lean{pooledCost}
+and \lean{pooledThreshold}; and $M_{\mathrm{cov}}$, $M_{\mathrm{run}}$, $L_n(\kappa)$ and
+$M_{\mathrm{cap}}$ in Section~\ref{sec:synth} are \lean{Market.coverReq},
+\lean{Market.runReq}, \lean{Market.cost} and \lean{Market.marginCap}.
+
+\section{Conclusion}
+
+Making compute liquid requires aligning four distinct design layers. A physically deliverable
+contract must map heterogeneous grades into a quality-adjusted unit whose conversion factors
+track throughput and whose delivery frictions are equalized by contract; its arbitrage-free
+forward and option prices live in a marginal-cost-to-capacity-cap corridor rather than on a
+cost-of-carry line; its clearinghouse must size margin and capital for Cover-$d$ stress losses
+with haircuts matching wrong-way collateral impairment, while strictly exceeding the
+cascade-inflated preemption threshold of the supplier delivery game; and, when inventory costs
+and basis aversion are positive, its deliverable basket breadth should be chosen to minimize
+the exact liquidity threshold $L_n(\kappa)$ across sizes up to the first exclusion-tail size
+$\delta_n\le\kappa$ (recognizing that the optimum can strictly precede that tail cutoff). At
+any supplied contract price consistent with the calibrated corridor, these three
+clearing-and-trading constraints meet in a sharp pair of margin-cap inequalities: where both
+hold, a Cover-$d$ safe, run-proof, liquid market is supportable, and where either fails, every
+margin choice breaches CCP capital under stress, admits a pure-strategy delivery run, or
+freezes secondary trading.
+
+\begin{thebibliography}{99}\small
+
+\bibitem{akerlof1970} G.~A. Akerlof. The market for ``lemons'': Quality uncertainty and the
+market mechanism. \emph{Quarterly Journal of Economics}, 84(3):488--500, 1970.
+
+\bibitem{bessembinder2002} H.~Bessembinder and M.~L. Lemmon. Equilibrium pricing and optimal
+hedging in electricity forward markets. \emph{Journal of Finance}, 57(3):1347--1382, 2002.
+
+\bibitem{biais2016} B.~Biais, F.~Heider, and M.~Hoerova. Risk-sharing or risk-taking?
+Counterparty risk, incentives, and margins. \emph{Journal of Finance}, 71(4):1669--1698,
+2016.
+
+\bibitem{cont2015} R.~Cont. The end of the waterfall: Default resources of central
+counterparties. \emph{Journal of Risk Management in Financial Institutions}, 8(4):365--389,
+2015.
+
+\bibitem{diamond1983} D.~W. Diamond and P.~H. Dybvig. Bank runs, deposit insurance, and
+liquidity. \emph{Journal of Political Economy}, 91(3):401--419, 1983.
+
+\bibitem{duffie2011} D.~Duffie and H.~Zhu. Does a central clearing counterparty reduce
+counterparty risk? \emph{Review of Asset Pricing Studies}, 1(1):74--95, 2011.
+
+\bibitem{garbade1983} K.~D. Garbade and W.~L. Silber. Futures contracts on commodities with
+multiple varieties: An analysis of premiums and discounts. \emph{Journal of Business},
+56(3):249--272, 1983.
+
+\bibitem{gay1984} G.~D. Gay and S.~Manaster. The quality option implicit in futures
+contracts. \emph{Journal of Financial Economics}, 13(3):353--370, 1984.
+
+\bibitem{glosten1989} L.~R. Glosten. Insider trading, liquidity, and the role of the
+monopolist specialist. \emph{Journal of Business}, 62(2):211--235, 1989.
+
+\bibitem{glosten1985} L.~R. Glosten and P.~R. Milgrom. Bid, ask and transaction prices in a
+specialist market with heterogeneously informed traders. \emph{Journal of Financial
+Economics}, 14(1):71--100, 1985.
+
+\bibitem{gorton1993} G.~B. Gorton and G.~G. Pennacchi. Security baskets and index-linked
+securities. \emph{Journal of Business}, 66(1):1--27, 1993.
+
+\bibitem{harrison1979} J.~M. Harrison and D.~M. Kreps. Martingales and arbitrage in
+multiperiod securities markets. \emph{Journal of Economic Theory}, 20(3):381--408, 1979.
+
+\bibitem{kaldor1939} N.~Kaldor. Speculation and economic stability. \emph{Review of Economic
+Studies}, 7(1):1--27, 1939.
+
+\bibitem{kane1986} A.~Kane and A.~J. Marcus. The quality option in the Treasury bond futures
+market: An empirical assessment. \emph{Journal of Futures Markets}, 6(2):231--248, 1986.
+
+\bibitem{kyle1985} A.~S. Kyle. Continuous auctions and insider trading. \emph{Econometrica},
+53(6):1315--1335, 1985.
+
+\bibitem{mathlib2020} The mathlib Community. The Lean mathematical library. In
+\emph{Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and
+Proofs (CPP 2020)}, pages 367--381, 2020.
+
+\bibitem{merton1973} R.~C. Merton. Theory of rational option pricing. \emph{Bell Journal of
+Economics and Management Science}, 4(1):141--183, 1973.
+
+\bibitem{moura2021} L.~de Moura and S.~Ullrich. The Lean 4 theorem prover and programming
+language. In \emph{Automated Deduction -- CADE 28}, Lecture Notes in Computer Science 12699,
+pages 625--635. Springer, 2021.
+
+\bibitem{pirrong2011} C.~Pirrong. The economics of central clearing: Theory and practice.
+\emph{ISDA Discussion Papers Series}, No.~1, 2011.
+
+\bibitem{subrahmanyam1991} A.~Subrahmanyam. A theory of trading in stock index futures.
+\emph{Review of Financial Studies}, 4(1):17--51, 1991.
+
+\bibitem{telser1977} L.~G. Telser and H.~N. Higinbotham. Organized futures markets: Costs
+and benefits. \emph{Journal of Political Economy}, 85(5):969--1000, 1977.
+
+\bibitem{working1949} H.~Working. The theory of price of storage. \emph{American Economic
+Review}, 39(6):1254--1262, 1949.
+
+\end{thebibliography}
+
+\end{document}
